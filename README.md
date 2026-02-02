@@ -24,7 +24,23 @@ Ein browserbasiertes Tool zum Analysieren, Validieren und Reparieren von iCalend
 
 ## Verwendung
 
-Keine Installation erforderlich – einfach `ics-validator.html` im Browser öffnen.
+Keine Installation erforderlich. Die Datei muss jedoch über einen **Webserver** ausgeliefert werden, da die Google OAuth-Anmeldung und externe Skripte nicht über `file://` funktionieren.
+
+### Schnellstart mit Python
+
+```bash
+# In das Verzeichnis mit der HTML-Datei wechseln
+cd /pfad/zu/ICS-Toolkit
+
+# Lokalen Webserver starten
+python3 -m http.server 8000
+```
+
+Dann im Browser `http://localhost:8000/ics-validator.html` öffnen.
+
+> **Alternativ** funktioniert jeder andere lokale Webserver, z.B. `npx serve`, VS Code Live Server Extension oder ein beliebiger Apache/Nginx.
+
+### Workflow
 
 1. ICS-Datei per Drag & Drop oder Dateiauswahl hochladen
 2. Validierungsergebnisse prüfen (Fehler, Warnungen, Hinweise)
