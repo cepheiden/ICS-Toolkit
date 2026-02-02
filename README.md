@@ -75,6 +75,13 @@ Um Termine direkt in Google Calendar zu importieren, wird eine OAuth 2.0 Client-
 
 > **Hinweis:** Die Client-ID wird lokal im Browser gespeichert (localStorage) und muss nur einmalig eingegeben werden. Es werden keine Daten an einen Server übertragen – die gesamte Kommunikation läuft direkt zwischen deinem Browser und der Google API.
 
+### Troubleshooting
+
+- **Popup-Blocker:** Die Google-Anmeldung öffnet ein Popup-Fenster. Stelle sicher, dass dein Browser Popups für die Seite erlaubt. Falls die Verbindung nicht startet, prüfe ob ein Popup blockiert wurde (meist ein Symbol in der Adressleiste) und erlaube es.
+- **Token-Refresh Timeout:** Bei längerer Nutzung kann der Zugangstoken ablaufen. Das Tool versucht automatisch, den Token zu erneuern (Timeout: 15 Sekunden). Falls ein „Token-Refresh Timeout"-Fehler erscheint, klicke erneut auf **Mit Google verbinden**, um eine neue Sitzung zu starten. Auch hier muss das Popup erlaubt sein.
+- **Drittanbieter-Cookies:** Einige Browser blockieren standardmäßig Drittanbieter-Cookies, was die Google-Authentifizierung stören kann. Falls die Anmeldung fehlschlägt, erlaube Cookies von `accounts.google.com` in den Browser-Einstellungen.
+- **Lokale Datei (file://):** Die Google OAuth-Anmeldung funktioniert **nicht** bei direktem Öffnen als lokale Datei (`file://`). Das Tool muss über einen Webserver ausgeliefert werden, z.B. mit `python3 -m http.server 8000` und dann `http://localhost:8000` aufrufen.
+
 ## Unterstützte Prüfungen
 
 | Kategorie | Prüfung |
