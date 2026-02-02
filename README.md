@@ -31,6 +31,50 @@ Keine Installation erforderlich – einfach `ics-validator.html` im Browser öff
 3. Gewünschte Reparaturen auswählen und anwenden
 4. Reparierte Datei herunterladen oder direkt in Google Calendar importieren
 
+## Google Calendar API einrichten
+
+Um Termine direkt in Google Calendar zu importieren, wird eine OAuth 2.0 Client-ID benötigt. So richtest du sie ein:
+
+### 1. Google Cloud Projekt erstellen
+
+1. Öffne die [Google Cloud Console](https://console.cloud.google.com/)
+2. Erstelle ein neues Projekt (oder wähle ein bestehendes aus)
+3. Notiere dir die Projekt-ID
+
+### 2. Google Calendar API aktivieren
+
+1. Navigiere zu **APIs & Services** → **Library**
+2. Suche nach **Google Calendar API**
+3. Klicke auf **Aktivieren**
+
+### 3. OAuth-Zustimmungsbildschirm konfigurieren
+
+1. Gehe zu **APIs & Services** → **OAuth consent screen**
+2. Wähle **Extern** als User-Type (oder **Intern** bei Google Workspace)
+3. Fülle die Pflichtfelder aus (App-Name, Support-E-Mail)
+4. Unter **Scopes** füge hinzu: `https://www.googleapis.com/auth/calendar`
+5. Unter **Test users** füge deine Google-E-Mail-Adresse hinzu (solange die App im Test-Modus ist)
+
+### 4. OAuth 2.0 Client-ID erstellen
+
+1. Gehe zu **APIs & Services** → **Credentials**
+2. Klicke auf **+ CREATE CREDENTIALS** → **OAuth client ID**
+3. Wähle als Anwendungstyp: **Web application**
+4. Unter **Authorized JavaScript origins** trage die URL ein, unter der du das Tool aufrufst:
+   - Für lokale Nutzung: `http://localhost` (oder `http://localhost:PORT`)
+   - Für gehostete Nutzung: die entsprechende Domain (z.B. `https://example.com`)
+5. Klicke auf **Erstellen** und kopiere die **Client-ID** (Format: `xxxxx.apps.googleusercontent.com`)
+
+### 5. Im Tool verwenden
+
+1. Öffne `ics-validator.html` im Browser
+2. Lade eine ICS-Datei hoch und repariere sie bei Bedarf
+3. Im Abschnitt **Google Calendar Import** die Client-ID einfügen
+4. Auf **Mit Google verbinden** klicken und den OAuth-Zugang autorisieren
+5. Zielkalender auswählen und Import starten
+
+> **Hinweis:** Die Client-ID wird lokal im Browser gespeichert (localStorage) und muss nur einmalig eingegeben werden. Es werden keine Daten an einen Server übertragen – die gesamte Kommunikation läuft direkt zwischen deinem Browser und der Google API.
+
 ## Unterstützte Prüfungen
 
 | Kategorie | Prüfung |
