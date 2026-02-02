@@ -1,0 +1,2365 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ICS Kalender-Validator &amp; Reparatur</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f5f6fa;--surface:#fff;--text:#2d3436;--text-muted:#636e72;
+  --border:#dfe6e9;--shadow:0 2px 12px rgba(0,0,0,.08);
+  --error:#e74c3c;--warning:#f39c12;--info:#3498db;--success:#27ae60;
+  --error-bg:#fdecea;--warning-bg:#fef9e7;--info-bg:#ebf5fb;--success-bg:#eafaf1;
+  --radius:10px;--font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen,Ubuntu,Cantarell,sans-serif;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#1a1a2e;--surface:#16213e;--text:#e0e0e0;--text-muted:#a0a0b0;
+    --border:#2a2a4a;--shadow:0 2px 12px rgba(0,0,0,.3);
+    --error-bg:#3c1518;--warning-bg:#3c2f0e;--info-bg:#0e253c;--success-bg:#0e3c1a;
+  }
+}
+body{font-family:var(--font);background:var(--bg);color:var(--text);line-height:1.6;min-height:100vh}
+.container{max-width:900px;margin:0 auto;padding:24px 16px}
+h1{font-size:1.6rem;font-weight:700;margin-bottom:4px}
+.subtitle{color:var(--text-muted);font-size:.95rem;margin-bottom:24px}
+
+/* Drop Zone */
+.drop-zone{
+  border:2.5px dashed var(--border);border-radius:var(--radius);padding:48px 24px;
+  text-align:center;cursor:pointer;transition:all .25s ease;background:var(--surface);
+  position:relative;overflow:hidden;
+}
+.drop-zone:hover,.drop-zone.dragover{
+  border-color:var(--info);background:var(--info-bg);transform:scale(1.01);
+}
+.drop-zone.dragover::after{
+  content:'';position:absolute;inset:0;background:var(--info);opacity:.06;
+  animation:pulse .8s ease-in-out infinite alternate;
+}
+@keyframes pulse{from{opacity:.04}to{opacity:.1}}
+.drop-zone svg{width:48px;height:48px;margin-bottom:12px;color:var(--text-muted)}
+.drop-zone p{color:var(--text-muted);margin-bottom:8px}
+.drop-zone .hint{font-size:.82rem;color:var(--text-muted);opacity:.7}
+.file-input{display:none}
+
+/* Cards */
+.card{background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;margin-bottom:16px;border:1px solid var(--border)}
+.card h2{font-size:1.15rem;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.card h2 .icon{font-size:1.3rem}
+
+/* File Info */
+.file-info{display:flex;gap:16px;flex-wrap:wrap;font-size:.9rem;color:var(--text-muted);margin-bottom:16px}
+.file-info span{background:var(--bg);padding:4px 10px;border-radius:6px}
+
+/* Summary Badges */
+.summary{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.badge{padding:8px 16px;border-radius:8px;font-weight:600;font-size:.95rem;display:flex;align-items:center;gap:6px}
+.badge.error{background:var(--error-bg);color:var(--error)}
+.badge.warning{background:var(--warning-bg);color:var(--warning)}
+.badge.info{background:var(--info-bg);color:var(--info)}
+.badge.success{background:var(--success-bg);color:var(--success)}
+
+/* Issues List */
+.issues-list{list-style:none}
+.issue-item{
+  display:flex;align-items:flex-start;gap:10px;padding:10px 12px;
+  border-radius:8px;margin-bottom:6px;transition:background .15s;border:1px solid var(--border);
+}
+.issue-item:hover{background:var(--bg)}
+.issue-item input[type=checkbox]{margin-top:4px;width:17px;height:17px;accent-color:var(--info);flex-shrink:0}
+.issue-content{flex:1;min-width:0}
+.issue-title{font-weight:600;font-size:.92rem;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.issue-desc{font-size:.84rem;color:var(--text-muted);margin-top:2px}
+.severity{font-size:.72rem;padding:2px 8px;border-radius:10px;font-weight:700;text-transform:uppercase;white-space:nowrap}
+.severity.error{background:var(--error-bg);color:var(--error)}
+.severity.warning{background:var(--warning-bg);color:var(--warning)}
+.severity.info{background:var(--info-bg);color:var(--info)}
+
+/* Event Table */
+.event-table-wrap{overflow-x:auto;margin-top:12px;transition:max-height .3s ease,opacity .2s ease;max-height:5000px;opacity:1;overflow:hidden}
+.event-table-wrap.collapsed{max-height:0;opacity:0;margin-top:0}
+.collapse-arrow{transition:transform .2s ease;display:inline-block}
+.collapse-arrow.open{transform:rotate(0deg)}
+.collapse-arrow:not(.open){transform:rotate(-90deg)}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th{background:var(--bg);font-weight:600;text-align:left;padding:10px 12px;white-space:nowrap}
+td{padding:8px 12px;border-bottom:1px solid var(--border);word-break:break-word}
+tr:last-child td{border-bottom:none}
+
+/* Buttons */
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.btn{
+  padding:10px 22px;border-radius:8px;border:none;font-size:.92rem;font-weight:600;
+  cursor:pointer;transition:all .2s;font-family:var(--font);display:inline-flex;align-items:center;gap:6px;
+}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn-primary{background:var(--info);color:#fff}
+.btn-primary:hover:not(:disabled){background:#2980b9}
+.btn-success{background:var(--success);color:#fff}
+.btn-success:hover:not(:disabled){background:#219a52}
+.btn-outline{background:transparent;color:var(--text);border:2px solid var(--border)}
+.btn-outline:hover:not(:disabled){border-color:var(--info);color:var(--info)}
+
+/* Filter Tabs */
+.filter-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.filter-tab{
+  padding:6px 14px;border-radius:20px;border:2px solid var(--border);background:transparent;
+  font-size:.84rem;font-weight:600;cursor:pointer;font-family:var(--font);color:var(--text-muted);
+  transition:all .15s;
+}
+.filter-tab:hover{border-color:var(--info);color:var(--info)}
+.filter-tab.active{background:var(--info);color:#fff;border-color:var(--info)}
+.filter-tab .count{margin-left:4px;opacity:.7}
+.filter-tab.active .count{opacity:.9}
+
+/* Select All */
+.select-controls{display:flex;gap:10px;align-items:center;margin-bottom:10px;font-size:.85rem}
+.select-controls a{color:var(--info);cursor:pointer;text-decoration:underline}
+
+/* Results animation */
+.results-section{animation:fadeIn .4s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+
+/* Loading overlay */
+.loading-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;
+  justify-content:center;z-index:1000;
+}
+.loading-box{
+  background:var(--surface);border-radius:var(--radius);padding:32px 40px;text-align:center;
+  box-shadow:0 8px 32px rgba(0,0,0,.2);
+}
+.loading-box p{margin-top:12px;font-size:.95rem}
+.spinner{
+  width:40px;height:40px;border:4px solid var(--border);border-top-color:var(--info);
+  border-radius:50%;animation:spin .8s linear infinite;margin:0 auto;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Converter */
+.color-dot{width:14px;height:14px;border-radius:50%;display:inline-block;flex-shrink:0;border:1px solid rgba(0,0,0,.12)}
+.color-mapping-row{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:.88rem}
+.converter-input{width:100%;padding:8px 12px;border:2px solid var(--border);border-radius:8px;font-size:.88rem;font-family:var(--font);background:var(--surface);color:var(--text)}
+.converter-input:focus{outline:none;border-color:var(--info)}
+.converter-input::placeholder{color:var(--text-muted);opacity:.6}
+.converter-select{padding:8px 12px;border:2px solid var(--border);border-radius:8px;font-size:.88rem;font-family:var(--font);background:var(--surface);color:var(--text);min-width:200px}
+.progress-bar-wrap{background:var(--border);border-radius:8px;overflow:hidden;height:8px;margin-top:12px}
+.progress-bar-fill{height:100%;background:var(--info);width:0%;transition:width .3s}
+.import-log{margin-top:10px;max-height:200px;overflow-y:auto;font-size:.82rem;color:var(--text-muted);padding:8px;background:var(--bg);border-radius:8px}
+.import-log div{padding:2px 0}
+.import-log .log-ok{color:var(--success)}
+.import-log .log-err{color:var(--error)}
+
+/* Hidden */
+.hidden{display:none!important}
+
+/* Responsive */
+@media(max-width:600px){
+  .container{padding:12px 8px}
+  .drop-zone{padding:32px 16px}
+  h1{font-size:1.3rem}
+  .summary{flex-direction:column}
+  .badge{justify-content:center}
+  .btn-row{flex-direction:column}
+  .btn{width:100%;justify-content:center}
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>ICS Kalender-Validator &amp; Reparatur</h1>
+  <p class="subtitle">ICS-Dateien analysieren, Probleme erkennen und automatisch reparieren</p>
+
+  <!-- Drop Zone -->
+  <div class="drop-zone" id="dropZone">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+      <polyline points="17 8 12 3 7 8"/>
+      <line x1="12" y1="3" x2="12" y2="15"/>
+    </svg>
+    <p><strong>ICS-Datei hierher ziehen</strong></p>
+    <p>oder klicken, um eine Datei auszuwählen</p>
+    <span class="hint">Maximal 500 MB &middot; .ics-Format</span>
+    <input type="file" class="file-input" id="fileInput" accept=".ics,text/calendar">
+  </div>
+
+  <!-- Loading -->
+  <div class="loading-overlay hidden" id="loading">
+    <div class="loading-box">
+      <div class="spinner"></div>
+      <p id="loadingText">Datei wird gelesen…</p>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div id="results" class="hidden results-section">
+    <!-- File Info -->
+    <div class="card">
+      <h2><span class="icon">📄</span> Datei-Informationen</h2>
+      <div class="file-info" id="fileInfo"></div>
+    </div>
+
+    <!-- Summary -->
+    <div class="card">
+      <h2><span class="icon">📊</span> Zusammenfassung</h2>
+      <div class="summary" id="summary"></div>
+    </div>
+
+    <!-- Event Preview -->
+    <div class="card" id="eventCard">
+      <h2 style="cursor:pointer;user-select:none" onclick="this.parentElement.querySelector('.event-table-wrap').classList.toggle('collapsed');this.querySelector('.collapse-arrow').classList.toggle('open')">
+        <span class="icon">📅</span> Ereignis-Vorschau
+        <span class="collapse-arrow open" style="float:right;transition:transform .2s;display:inline-block">&#9660;</span>
+      </h2>
+      <div class="event-table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Kategorie</th><th>Zusammenfassung</th><th>Beginn</th><th>Ende</th><th>UID</th></tr></thead>
+          <tbody id="eventTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Converter -->
+    <div class="card hidden" id="converterCard">
+      <h2><span class="icon">🎨</span> Google Calendar Import mit Terminfarben</h2>
+      <p style="font-size:.88rem;color:var(--text-muted);margin-bottom:14px">
+        Events werden per Google Calendar API mit der passenden Terminfarbe (colorId) importiert.
+      </p>
+      <div id="converterMapping"></div>
+
+      <!-- Google API Setup -->
+      <div id="googleSetup" style="margin-top:16px">
+        <label style="font-size:.88rem;font-weight:600;display:block;margin-bottom:6px">Google API Client-ID:</label>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <input type="text" class="converter-input" id="googleClientId" placeholder="xxxxx.apps.googleusercontent.com" style="flex:1;min-width:250px">
+          <button class="btn btn-primary" id="googleConnectBtn">Mit Google verbinden</button>
+        </div>
+        <p style="font-size:.78rem;color:var(--text-muted);margin-top:6px;opacity:.7">
+          Google Cloud Console → APIs &amp; Services → Credentials → OAuth 2.0 Client-ID (Web-App).
+          Autorisierter JS-Ursprung: die URL dieser Seite.
+        </p>
+      </div>
+
+      <!-- Calendar Picker (hidden until connected) -->
+      <div id="calendarPicker" class="hidden" style="margin-top:16px">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <label style="font-size:.88rem;font-weight:600">Ziel-Kalender:</label>
+          <select class="converter-select" id="calendarSelect"></select>
+          <button class="btn btn-success" id="importBtn">Events importieren</button>
+        </div>
+      </div>
+
+      <!-- Progress (hidden until import starts) -->
+      <div id="importProgress" class="hidden">
+        <div class="progress-bar-wrap"><div class="progress-bar-fill" id="progressBar"></div></div>
+        <p id="progressText" style="font-size:.85rem;margin-top:6px;color:var(--text-muted)"></p>
+        <div class="import-log" id="importLog"></div>
+      </div>
+
+      <!-- Result -->
+      <div id="importResult" class="hidden" style="margin-top:16px"></div>
+    </div>
+
+    <!-- Issues -->
+    <div class="card" id="issuesCard">
+      <h2><span class="icon">🔍</span> Gefundene Probleme</h2>
+      <div class="filter-tabs" id="filterTabs"></div>
+      <div class="select-controls" id="selectControls">
+        <a id="selectAll">Alle auswählen</a>
+        <span>|</span>
+        <a id="selectNone">Keine auswählen</a>
+        <span>|</span>
+        <a id="selectRepairable">Nur reparierbare</a>
+      </div>
+      <ul class="issues-list" id="issuesList"></ul>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="repairBtn" disabled>Ausgewählte reparieren</button>
+        <button class="btn btn-outline" id="resetBtn">Neue Datei prüfen</button>
+      </div>
+    </div>
+
+    <!-- Repair Result -->
+    <div class="card hidden" id="repairCard">
+      <h2><span class="icon">✅</span> Reparatur abgeschlossen</h2>
+      <div class="summary" id="repairSummary"></div>
+      <div class="btn-row">
+        <button class="btn btn-success" id="downloadBtn">Reparierte Datei herunterladen</button>
+        <button class="btn btn-outline" id="revalidateBtn">Erneut validieren</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* ============================================================
+   Parser Module
+   ============================================================ */
+const Parser = (() => {
+
+  function hasBOM(raw) {
+    return raw.charCodeAt(0) === 0xFEFF;
+  }
+
+  function stripBOM(raw) {
+    return hasBOM(raw) ? raw.slice(1) : raw;
+  }
+
+  function detectLineEnding(raw) {
+    const crlf = (raw.match(/\r\n/g) || []).length;
+    const lf = (raw.match(/(?<!\r)\n/g) || []).length;
+    const cr = (raw.match(/\r(?!\n)/g) || []).length;
+    if (crlf >= lf && crlf >= cr) return 'CRLF';
+    if (lf > crlf && lf >= cr) return 'LF';
+    return 'CR';
+  }
+
+  function unfold(text) {
+    // RFC 5545: unfolding = remove CRLF followed by a single LWSP (space or tab)
+    return text.replace(/\r?\n[ \t]/g, '');
+  }
+
+  function splitLines(raw) {
+    return raw.split(/\r\n|\r|\n/);
+  }
+
+  function parseContentLine(line) {
+    // FORMAT: name;param=value;param=value:value
+    const m = line.match(/^([A-Za-z0-9-]+)((?:;[^:]*)*):(.*)$/s);
+    if (!m) return { name: '', params: {}, value: line };
+    const name = m[1].toUpperCase();
+    const paramStr = m[2];
+    const value = m[3];
+    const params = {};
+    if (paramStr) {
+      const parts = paramStr.slice(1).split(';');
+      for (const p of parts) {
+        const eq = p.indexOf('=');
+        if (eq > 0) {
+          params[p.slice(0, eq).toUpperCase()] = p.slice(eq + 1);
+        }
+      }
+    }
+    return { name, params, value };
+  }
+
+  function buildTree(raw) {
+    const clean = stripBOM(raw);
+    const unfolded = unfold(clean);
+    const lines = splitLines(unfolded);
+    const calendar = { properties: [], components: [] };
+    const stack = [calendar];
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line.trim()) continue;
+      const parsed = parseContentLine(line);
+      const current = stack[stack.length - 1];
+
+      if (parsed.name === 'BEGIN') {
+        const comp = { type: parsed.value.toUpperCase(), properties: [], components: [], lineIndex: i };
+        current.components.push(comp);
+        stack.push(comp);
+      } else if (parsed.name === 'END') {
+        if (stack.length > 1) stack.pop();
+      } else {
+        if (current) {
+          current.properties.push({ ...parsed, lineIndex: i });
+        }
+      }
+    }
+    return calendar;
+  }
+
+  function parse(raw) {
+    return {
+      hasBOM: hasBOM(raw),
+      lineEnding: detectLineEnding(raw),
+      tree: buildTree(raw),
+      raw
+    };
+  }
+
+  return { parse, hasBOM, stripBOM, detectLineEnding, unfold, splitLines, parseContentLine, buildTree };
+})();
+
+
+/* ============================================================
+   Validator Module
+   ============================================================ */
+const Validator = (() => {
+
+  function validate(parsed) {
+    const issues = [];
+    const raw = parsed.raw;
+    const tree = parsed.tree;
+
+    // 1. BOM Check
+    if (parsed.hasBOM) {
+      issues.push({
+        id: 'bom',
+        severity: 'warning',
+        title: 'Byte Order Mark (BOM) erkannt',
+        desc: 'Die Datei enthält ein BOM-Zeichen am Anfang. Einige Kalender-Programme können dies nicht verarbeiten.',
+        repairable: true
+      });
+    }
+
+    // 2. Line Endings
+    if (parsed.lineEnding !== 'CRLF') {
+      issues.push({
+        id: 'line-endings',
+        severity: 'error',
+        title: 'Falsche Zeilenumbrüche',
+        desc: `Erwartet: CRLF (\\r\\n). Gefunden: ${parsed.lineEnding}. Der RFC 5545 Standard erfordert CRLF.`,
+        repairable: true
+      });
+    }
+
+    // 3. VCALENDAR Wrapper
+    const strippedRaw = Parser.stripBOM(raw);
+    const hasBeginVcal = /^BEGIN:VCALENDAR\s*$/m.test(strippedRaw);
+    const hasEndVcal = /^END:VCALENDAR\s*$/m.test(strippedRaw);
+    if (!hasBeginVcal || !hasEndVcal) {
+      issues.push({
+        id: 'vcalendar-wrapper',
+        severity: 'error',
+        title: 'VCALENDAR-Wrapper fehlt',
+        desc: !hasBeginVcal && !hasEndVcal
+          ? 'Weder BEGIN:VCALENDAR noch END:VCALENDAR gefunden.'
+          : !hasBeginVcal ? 'BEGIN:VCALENDAR fehlt.' : 'END:VCALENDAR fehlt.',
+        repairable: true
+      });
+    }
+
+    // Find VCALENDAR component in tree
+    let vcal = tree;
+    if (tree.components.length > 0 && tree.components[0].type === 'VCALENDAR') {
+      vcal = tree.components[0];
+    }
+
+    // 4. Required Properties (VERSION, PRODID)
+    const calProps = vcal.properties.map(p => p.name);
+    if (!calProps.includes('VERSION')) {
+      issues.push({
+        id: 'missing-version',
+        severity: 'error',
+        title: 'VERSION-Property fehlt',
+        desc: 'Die Pflicht-Property VERSION:2.0 fehlt im Kalender.',
+        repairable: true
+      });
+    }
+    if (!calProps.includes('PRODID')) {
+      issues.push({
+        id: 'missing-prodid',
+        severity: 'warning',
+        title: 'PRODID-Property fehlt',
+        desc: 'Die PRODID-Property sollte den Ersteller der Datei identifizieren.',
+        repairable: true
+      });
+    }
+
+    // 5. METHOD Property
+    if (calProps.includes('METHOD')) {
+      issues.push({
+        id: 'has-method',
+        severity: 'info',
+        title: 'METHOD-Property vorhanden',
+        desc: 'Die METHOD-Property kann bei einigen Importern Probleme verursachen. Google Calendar ignoriert sie teilweise.',
+        repairable: true
+      });
+    }
+
+    // 6. At least one VEVENT
+    const vevents = vcal.components.filter(c => c.type === 'VEVENT');
+    if (vevents.length === 0) {
+      issues.push({
+        id: 'no-events',
+        severity: 'error',
+        title: 'Keine Ereignisse gefunden',
+        desc: 'Die Datei enthält kein einziges VEVENT. Ein Kalender sollte mindestens ein Ereignis enthalten.',
+        repairable: false
+      });
+    }
+
+    // Per-event checks
+    const uidsSeen = new Set();
+    for (let ei = 0; ei < vevents.length; ei++) {
+      const ev = vevents[ei];
+      const evProps = ev.properties;
+      const evPropNames = evProps.map(p => p.name);
+      const label = `Ereignis #${ei + 1}`;
+
+      // 7. UID
+      const uidProp = evProps.find(p => p.name === 'UID');
+      if (!uidProp) {
+        issues.push({
+          id: `missing-uid-${ei}`,
+          severity: 'error',
+          title: `UID fehlt (${label})`,
+          desc: 'Jedes VEVENT muss eine eindeutige UID haben.',
+          repairable: true,
+          eventIndex: ei
+        });
+      } else if (uidsSeen.has(uidProp.value)) {
+        issues.push({
+          id: `duplicate-uid-${ei}`,
+          severity: 'warning',
+          title: `Doppelte UID (${label})`,
+          desc: `Die UID "${uidProp.value}" wurde bereits in einem anderen Event verwendet.`,
+          repairable: true,
+          eventIndex: ei
+        });
+      } else {
+        uidsSeen.add(uidProp.value);
+      }
+
+      // 8. DTSTAMP
+      if (!evPropNames.includes('DTSTAMP')) {
+        issues.push({
+          id: `missing-dtstamp-${ei}`,
+          severity: 'error',
+          title: `DTSTAMP fehlt (${label})`,
+          desc: 'Jedes VEVENT muss einen DTSTAMP-Zeitstempel haben.',
+          repairable: true,
+          eventIndex: ei
+        });
+      }
+
+      // 9. DTSTART
+      const dtstart = evProps.find(p => p.name === 'DTSTART');
+      if (!dtstart) {
+        issues.push({
+          id: `missing-dtstart-${ei}`,
+          severity: 'error',
+          title: `DTSTART fehlt (${label})`,
+          desc: 'Jedes VEVENT muss einen Startzeitpunkt (DTSTART) haben.',
+          repairable: false,
+          eventIndex: ei
+        });
+      } else {
+        const v = dtstart.value;
+        const validDate = /^\d{8}(T\d{6}Z?)?$/.test(v);
+        const validTZID = dtstart.params.TZID && /^\d{8}T\d{6}$/.test(v);
+        if (!validDate && !validTZID) {
+          issues.push({
+            id: `bad-dtstart-${ei}`,
+            severity: 'error',
+            title: `DTSTART-Format ungültig (${label})`,
+            desc: `Wert "${v}" entspricht nicht dem erwarteten Format (z.B. 20240101T120000Z).`,
+            repairable: false,
+            eventIndex: ei
+          });
+        }
+      }
+
+      // 10. DTEND / DURATION
+      const dtend = evProps.find(p => p.name === 'DTEND');
+      const duration = evProps.find(p => p.name === 'DURATION');
+      if (!dtend && !duration) {
+        issues.push({
+          id: `missing-dtend-${ei}`,
+          severity: 'warning',
+          title: `DTEND/DURATION fehlt (${label})`,
+          desc: 'Weder DTEND noch DURATION angegeben. Google Calendar erwartet in der Regel ein Enddatum.',
+          repairable: true,
+          eventIndex: ei
+        });
+      }
+      if (dtstart && dtend) {
+        const sVal = dtstart.value.replace(/[^0-9]/g, '');
+        const eVal = dtend.value.replace(/[^0-9]/g, '');
+        if (eVal && sVal && eVal < sVal) {
+          issues.push({
+            id: `dtend-before-dtstart-${ei}`,
+            severity: 'error',
+            title: `DTEND vor DTSTART (${label})`,
+            desc: 'Das Enddatum liegt vor dem Startdatum.',
+            repairable: true,
+            eventIndex: ei
+          });
+        }
+      }
+
+      // 11. Duplicate Properties
+      const propCounts = {};
+      for (const p of evProps) {
+        propCounts[p.name] = (propCounts[p.name] || 0) + 1;
+      }
+      const noDupAllowed = ['DTSTART', 'DTEND', 'DURATION', 'SUMMARY', 'UID', 'DTSTAMP', 'DESCRIPTION', 'LOCATION', 'STATUS'];
+      for (const pn of noDupAllowed) {
+        if ((propCounts[pn] || 0) > 1) {
+          issues.push({
+            id: `dup-prop-${pn.toLowerCase()}-${ei}`,
+            severity: 'warning',
+            title: `Doppelte Property ${pn} (${label})`,
+            desc: `${pn} kommt ${propCounts[pn]}x vor. Nur ein Vorkommen ist erlaubt.`,
+            repairable: true,
+            eventIndex: ei
+          });
+        }
+      }
+
+      // 12. RRULE Syntax
+      const rrules = evProps.filter(p => p.name === 'RRULE');
+      for (const rr of rrules) {
+        const val = rr.value;
+        if (!/FREQ=/i.test(val)) {
+          issues.push({
+            id: `rrule-no-freq-${ei}`,
+            severity: 'error',
+            title: `RRULE ohne FREQ (${label})`,
+            desc: 'Jede RRULE muss einen FREQ-Parameter haben.',
+            repairable: false,
+            eventIndex: ei
+          });
+        }
+        const freqMatch = val.match(/FREQ=([A-Z]+)/i);
+        if (freqMatch) {
+          const allowed = ['SECONDLY', 'MINUTELY', 'HOURLY', 'DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'];
+          if (!allowed.includes(freqMatch[1].toUpperCase())) {
+            issues.push({
+              id: `rrule-bad-freq-${ei}`,
+              severity: 'error',
+              title: `RRULE: Ungültiger FREQ-Wert (${label})`,
+              desc: `"${freqMatch[1]}" ist kein gültiger FREQ-Wert.`,
+              repairable: false,
+              eventIndex: ei
+            });
+          }
+        }
+        if (/BYDAY=/i.test(val)) {
+          const bdMatch = val.match(/BYDAY=([^;]+)/i);
+          if (bdMatch) {
+            const days = bdMatch[1].split(',');
+            const validDays = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+            for (const d of days) {
+              const stripped = d.replace(/^-?\d+/, '');
+              if (!validDays.includes(stripped.toUpperCase())) {
+                issues.push({
+                  id: `rrule-bad-byday-${ei}`,
+                  severity: 'error',
+                  title: `RRULE: Ungültiger BYDAY-Wert (${label})`,
+                  desc: `"${d}" ist kein gültiger Wochentag.`,
+                  repairable: false,
+                  eventIndex: ei
+                });
+                break;
+              }
+            }
+          }
+        }
+        if (/UNTIL=/i.test(val) && /COUNT=/i.test(val)) {
+          issues.push({
+            id: `rrule-until-count-${ei}`,
+            severity: 'error',
+            title: `RRULE: UNTIL und COUNT gleichzeitig (${label})`,
+            desc: 'UNTIL und COUNT dürfen nicht gleichzeitig in einer RRULE vorkommen.',
+            repairable: false,
+            eventIndex: ei
+          });
+        }
+      }
+    }
+
+    // 13. Line length (on raw, before unfolding)
+    const rawLines = Parser.splitLines(Parser.stripBOM(raw));
+    let longLineCount = 0;
+    for (let i = 0; i < rawLines.length; i++) {
+      const octets = new TextEncoder().encode(rawLines[i]).length;
+      if (octets > 75) {
+        longLineCount++;
+      }
+    }
+    if (longLineCount > 0) {
+      issues.push({
+        id: 'long-lines',
+        severity: 'warning',
+        title: `${longLineCount} Zeile(n) zu lang`,
+        desc: `${longLineCount} Zeile(n) überschreiten die maximale Länge von 75 Octets laut RFC 5545. Diese sollten gefaltet werden.`,
+        repairable: true
+      });
+    }
+
+    // 14. Empty lines inside components
+    {
+      let insideComponent = false;
+      let emptyCount = 0;
+      for (const line of rawLines) {
+        const trimmed = line.trim();
+        if (/^BEGIN:/i.test(trimmed)) insideComponent = true;
+        if (/^END:/i.test(trimmed) && !/^END:VCALENDAR/i.test(trimmed)) insideComponent = false;
+        if (insideComponent && trimmed === '') emptyCount++;
+      }
+      if (emptyCount > 0) {
+        issues.push({
+          id: 'empty-lines',
+          severity: 'warning',
+          title: `${emptyCount} Leerzeile(n) innerhalb von Komponenten`,
+          desc: 'Leerzeilen innerhalb von VEVENT/VTODO etc. sind nicht erlaubt und können Parser verwirren.',
+          repairable: true
+        });
+      }
+    }
+
+    // 15. Unfolding problems
+    {
+      let unfoldIssues = 0;
+      for (let i = 0; i < rawLines.length; i++) {
+        const line = rawLines[i];
+        // A line that starts with space/tab but the previous line looks complete
+        if (i > 0 && /^[ \t]/.test(line)) {
+          // This is a folded continuation. Check if previous line is too short to warrant folding
+          const prev = rawLines[i - 1];
+          if (prev.trim() === '' || /^(BEGIN|END):/i.test(prev.trim())) {
+            unfoldIssues++;
+          }
+        }
+      }
+      if (unfoldIssues > 0) {
+        issues.push({
+          id: 'unfolding-issues',
+          severity: 'warning',
+          title: `${unfoldIssues} Unfolding-Problem(e)`,
+          desc: 'Fortführungszeilen (mit Leerzeichen/Tab am Anfang) folgen auf Leerzeilen oder BEGIN/END-Zeilen.',
+          repairable: true
+        });
+      }
+    }
+
+    // 16. Encoding issues
+    {
+      let encodingIssues = 0;
+      // Check for replacement character or null bytes
+      if (raw.includes('\uFFFD')) encodingIssues++;
+      if (raw.includes('\x00')) encodingIssues++;
+      // Check for Latin-1 mojibake patterns (common: Ã¤ Ã¶ Ã¼ etc.)
+      if (/Ã[¤ö¼©]/g.test(raw)) encodingIssues++;
+      if (encodingIssues > 0) {
+        issues.push({
+          id: 'encoding-issues',
+          severity: 'warning',
+          title: 'Encoding-Probleme erkannt',
+          desc: 'Die Datei enthält ungültige Zeichen, Null-Bytes oder mögliche Encoding-Fehler (z.B. UTF-8 als Latin-1 interpretiert).',
+          repairable: false
+        });
+      }
+    }
+
+    return issues;
+  }
+
+  return { validate };
+})();
+
+
+/* ============================================================
+   Repairer Module
+   ============================================================ */
+const Repairer = (() => {
+
+  function repair(raw, issues) {
+    const selectedIds = new Set(issues.map(i => i.id));
+    let text = raw;
+    const appliedFixes = [];
+
+    // Repair order: BOM → Line Endings → Empty Lines → Wrapper → Properties → Events → Folding
+
+    // 1. BOM
+    if (selectedIds.has('bom')) {
+      if (text.charCodeAt(0) === 0xFEFF) {
+        text = text.slice(1);
+        appliedFixes.push('BOM entfernt');
+      }
+    }
+
+    // 2. Line Endings → Normalize to CRLF
+    if (selectedIds.has('line-endings')) {
+      text = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n/g, '\r\n');
+      appliedFixes.push('Zeilenumbrüche zu CRLF konvertiert');
+    }
+
+    // Use CRLF for splits going forward
+    const eol = text.includes('\r\n') ? '\r\n' : '\n';
+
+    // 3. Empty lines inside components
+    if (selectedIds.has('empty-lines')) {
+      const lines = text.split(eol);
+      const result = [];
+      let insideComponent = false;
+      let removed = 0;
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (/^BEGIN:/i.test(trimmed)) insideComponent = true;
+        if (/^END:VCALENDAR/i.test(trimmed)) insideComponent = false;
+        if (insideComponent && trimmed === '') {
+          removed++;
+          continue;
+        }
+        result.push(line);
+        if (/^END:/i.test(trimmed) && !/^END:VCALENDAR/i.test(trimmed)) {
+          // still inside VCALENDAR but outside sub-component
+        }
+      }
+      if (removed > 0) {
+        text = result.join(eol);
+        appliedFixes.push(`${removed} Leerzeile(n) entfernt`);
+      }
+    }
+
+    // 4. Unfolding issues (remove continuation lines after empty/BEGIN/END lines)
+    if (selectedIds.has('unfolding-issues')) {
+      const lines = text.split(eol);
+      const result = [];
+      let fixed = 0;
+      for (let i = 0; i < lines.length; i++) {
+        if (i > 0 && /^[ \t]/.test(lines[i])) {
+          const prev = result.length > 0 ? result[result.length - 1].trim() : '';
+          if (prev === '' || /^(BEGIN|END):/i.test(prev)) {
+            // Treat as a new line, strip leading whitespace
+            result.push(lines[i].replace(/^[ \t]+/, ''));
+            fixed++;
+            continue;
+          }
+        }
+        result.push(lines[i]);
+      }
+      if (fixed > 0) {
+        text = result.join(eol);
+        appliedFixes.push(`${fixed} Unfolding-Problem(e) behoben`);
+      }
+    }
+
+    // 5. VCALENDAR Wrapper
+    if (selectedIds.has('vcalendar-wrapper')) {
+      const stripped = text.trim();
+      const hasBegin = /^BEGIN:VCALENDAR\s*$/m.test(stripped);
+      const hasEnd = /^END:VCALENDAR\s*$/m.test(stripped);
+      if (!hasBegin) {
+        text = 'BEGIN:VCALENDAR' + eol + text;
+        appliedFixes.push('BEGIN:VCALENDAR hinzugefügt');
+      }
+      if (!hasEnd) {
+        if (!text.endsWith(eol)) text += eol;
+        text = text + 'END:VCALENDAR' + eol;
+        appliedFixes.push('END:VCALENDAR hinzugefügt');
+      }
+    }
+
+    // 6. Missing calendar-level properties
+    if (selectedIds.has('missing-version')) {
+      if (!/^VERSION:/m.test(text)) {
+        text = text.replace(/(BEGIN:VCALENDAR\s*(?:\r\n|\n|\r))/, '$1VERSION:2.0' + eol);
+        appliedFixes.push('VERSION:2.0 hinzugefügt');
+      }
+    }
+    if (selectedIds.has('missing-prodid')) {
+      if (!/^PRODID:/m.test(text)) {
+        text = text.replace(/(BEGIN:VCALENDAR\s*(?:\r\n|\n|\r))/, '$1PRODID:-//ICS Validator//Reparatur//DE' + eol);
+        appliedFixes.push('PRODID hinzugefügt');
+      }
+    }
+
+    // 7. METHOD removal
+    if (selectedIds.has('has-method')) {
+      text = text.replace(/^METHOD:[^\r\n]*(?:\r\n|\n|\r)/m, '');
+      appliedFixes.push('METHOD-Property entfernt');
+    }
+
+    // For per-event fixes, we need to work with parsed tree and rebuild
+    // Collect event-level fix IDs
+    const eventFixes = issues.filter(i =>
+      i.eventIndex !== undefined && selectedIds.has(i.id)
+    );
+
+    if (eventFixes.length > 0) {
+      // Re-parse current text
+      const parsed = Parser.parse(text);
+      let vcal = parsed.tree;
+      if (vcal.components.length > 0 && vcal.components[0].type === 'VCALENDAR') {
+        vcal = vcal.components[0];
+      }
+      const vevents = vcal.components.filter(c => c.type === 'VEVENT');
+
+      // Group fixes by event
+      const fixesByEvent = {};
+      for (const fix of eventFixes) {
+        if (!fixesByEvent[fix.eventIndex]) fixesByEvent[fix.eventIndex] = [];
+        fixesByEvent[fix.eventIndex].push(fix);
+      }
+
+      // Work on text lines
+      const currentEol = text.includes('\r\n') ? '\r\n' : '\n';
+      let lines = text.split(currentEol);
+
+      // Process events in reverse order to preserve line indices
+      const eventIndices = Object.keys(fixesByEvent).map(Number).sort((a, b) => b - a);
+
+      for (const ei of eventIndices) {
+        if (ei >= vevents.length) continue;
+        const ev = vevents[ei];
+        const fixes = fixesByEvent[ei];
+
+        // Find BEGIN:VEVENT and END:VEVENT lines for this event
+        let beginLine = -1, endLine = -1;
+        let eventCount = -1;
+        for (let i = 0; i < lines.length; i++) {
+          if (/^BEGIN:VEVENT\s*$/i.test(lines[i])) {
+            eventCount++;
+            if (eventCount === ei) { beginLine = i; }
+          }
+          if (beginLine >= 0 && endLine < 0 && /^END:VEVENT\s*$/i.test(lines[i])) {
+            endLine = i;
+            break;
+          }
+        }
+        if (beginLine < 0 || endLine < 0) continue;
+
+        const eventLines = lines.slice(beginLine, endLine + 1);
+        const insertions = [];
+
+        for (const fix of fixes) {
+          if (fix.id.startsWith('missing-uid-')) {
+            const uid = 'repaired-' + Date.now() + '-' + ei + '@ics-validator';
+            insertions.push('UID:' + uid);
+            appliedFixes.push(`UID hinzugefügt (Ereignis #${ei + 1})`);
+          }
+          if (fix.id.startsWith('duplicate-uid-')) {
+            // Replace the UID of this event with a unique one
+            for (let j = 1; j < eventLines.length - 1; j++) {
+              if (/^UID:/i.test(eventLines[j])) {
+                eventLines[j] = 'UID:repaired-' + Date.now() + '-' + ei + '@ics-validator';
+                appliedFixes.push(`Doppelte UID ersetzt (Ereignis #${ei + 1})`);
+                break;
+              }
+            }
+          }
+          if (fix.id.startsWith('missing-dtstamp-')) {
+            const now = new Date();
+            const stamp = now.toISOString().replace(/[-:.]/g, '').replace(/\d{3}Z$/, 'Z');
+            insertions.push('DTSTAMP:' + stamp);
+            appliedFixes.push(`DTSTAMP hinzugefügt (Ereignis #${ei + 1})`);
+          }
+          if (fix.id.startsWith('missing-dtend-')) {
+            // Add DTEND = DTSTART
+            const dtstartLine = eventLines.find(l => /^DTSTART/i.test(l));
+            if (dtstartLine) {
+              const val = dtstartLine.replace(/^DTSTART[^:]*:/i, '');
+              insertions.push('DTEND:' + val);
+              appliedFixes.push(`DTEND hinzugefügt (Ereignis #${ei + 1})`);
+            }
+          }
+          if (fix.id.startsWith('dtend-before-dtstart-')) {
+            // Swap DTSTART and DTEND
+            let startIdx = -1, endIdx = -1;
+            for (let j = 0; j < eventLines.length; j++) {
+              if (/^DTSTART/i.test(eventLines[j])) startIdx = j;
+              if (/^DTEND/i.test(eventLines[j])) endIdx = j;
+            }
+            if (startIdx >= 0 && endIdx >= 0) {
+              const startVal = eventLines[startIdx].replace(/^DTSTART/i, 'DTEND');
+              const endVal = eventLines[endIdx].replace(/^DTEND/i, 'DTSTART');
+              eventLines[startIdx] = endVal;
+              eventLines[endIdx] = startVal;
+              appliedFixes.push(`DTSTART/DTEND getauscht (Ereignis #${ei + 1})`);
+            }
+          }
+          // Duplicate properties
+          if (fix.id.startsWith('dup-prop-')) {
+            const propName = fix.id.replace(/^dup-prop-/, '').replace(/-\d+$/, '').toUpperCase();
+            let seen = false;
+            for (let j = 1; j < eventLines.length - 1; j++) {
+              if (new RegExp('^' + propName + '([;:])', 'i').test(eventLines[j])) {
+                if (!seen) { seen = true; }
+                else { eventLines[j] = null; }
+              }
+            }
+            const removed = eventLines.filter(l => l === null).length;
+            const filtered = eventLines.filter(l => l !== null);
+            eventLines.length = 0;
+            eventLines.push(...filtered);
+            if (removed > 0) {
+              appliedFixes.push(`Doppelte ${propName} entfernt (Ereignis #${ei + 1})`);
+            }
+          }
+        }
+
+        // Insert new lines after BEGIN:VEVENT
+        if (insertions.length > 0) {
+          eventLines.splice(1, 0, ...insertions);
+        }
+
+        // Replace in main lines array
+        lines.splice(beginLine, endLine - beginLine + 1, ...eventLines);
+      }
+
+      text = lines.join(currentEol);
+    }
+
+    // 8. Line Folding (must be last)
+    if (selectedIds.has('long-lines')) {
+      const currentEol = text.includes('\r\n') ? '\r\n' : '\n';
+      const lines = text.split(currentEol);
+      const folded = [];
+      for (const line of lines) {
+        const bytes = new TextEncoder().encode(line);
+        if (bytes.length <= 75) {
+          folded.push(line);
+        } else {
+          // Fold at 75 octets
+          let remaining = line;
+          let first = true;
+          while (new TextEncoder().encode(remaining).length > 75) {
+            // Find safe cut point (don't break multi-byte chars)
+            let cutLen = first ? 75 : 74; // subsequent lines have space prefix
+            let cut = remaining.slice(0, cutLen);
+            while (new TextEncoder().encode(first ? cut : ' ' + cut).length > 75 && cut.length > 1) {
+              cut = cut.slice(0, -1);
+            }
+            folded.push(first ? cut : ' ' + cut);
+            remaining = remaining.slice(cut.length);
+            first = false;
+          }
+          if (remaining) {
+            folded.push(first ? remaining : ' ' + remaining);
+          }
+        }
+      }
+      text = folded.join(currentEol);
+      appliedFixes.push('Lange Zeilen gefaltet');
+    }
+
+    return { text, appliedFixes };
+  }
+
+  return { repair };
+})();
+
+
+/* ============================================================
+   Converter Module — Import ICS to Google Calendar with per-event colorId
+   ============================================================ */
+const Converter = (() => {
+
+  // Google Calendar event colorIds (1–11) with display hex values
+  const GOOGLE_EVENT_COLORS = [
+    { colorId: '1',  name: 'Lavendel',   hex: '#7986CB' },
+    { colorId: '2',  name: 'Salbei',     hex: '#33B679' },
+    { colorId: '3',  name: 'Traube',     hex: '#8E24AA' },
+    { colorId: '4',  name: 'Flamingo',   hex: '#E67C73' },
+    { colorId: '5',  name: 'Banane',     hex: '#F6BF26' },
+    { colorId: '6',  name: 'Mandarine',  hex: '#F4511E' },
+    { colorId: '7',  name: 'Pfau',       hex: '#039BE5' },
+    { colorId: '8',  name: 'Graphit',    hex: '#616161' },
+    { colorId: '9',  name: 'Blaubeere',  hex: '#3F51B5' },
+    { colorId: '10', name: 'Basilikum',  hex: '#0B8043' },
+    { colorId: '11', name: 'Tomate',     hex: '#D50000' },
+  ];
+
+  // ---- Outlook-Kategorie-Farben (bekannte Hex-Werte) ----
+  // Outlook weist jeder Standard-Kategorie eine feste Farbe zu.
+  // Hier die 25 Outlook-Farben (Desktop) + die 6 Standard-Kategorienamen.
+  const OUTLOOK_CATEGORY_HEX = {
+    // Standard German
+    'rote kategorie': '#E7A1A2',
+    'orange kategorie': '#F9BA89',
+    'gelbe kategorie': '#F7DD8F',
+    'grüne kategorie': '#78D168',
+    'blaue kategorie': '#9DB7E8',
+    'lila kategorie': '#B5A1E2',
+    // Standard English
+    'red category': '#E7A1A2',
+    'orange category': '#F9BA89',
+    'yellow category': '#F7DD8F',
+    'green category': '#78D168',
+    'blue category': '#9DB7E8',
+    'purple category': '#B5A1E2',
+  };
+
+  // Keyword → representative Outlook-like hex (for custom categories)
+  const KEYWORD_HEX = [
+    { re: /rot|red|scarlet/, hex: '#CC3333' },
+    { re: /rosa|pink/, hex: '#E8899E' },
+    { re: /orange|amber/, hex: '#E8751A' },
+    { re: /gelb|yellow|gold/, hex: '#DDBA00' },
+    { re: /hellgrün|lime|light.?green/, hex: '#7BC67E' },
+    { re: /grün|green/, hex: '#2E8B57' },
+    { re: /türkis|teal|cyan/, hex: '#2AA6A6' },
+    { re: /hellblau|light.?blue|sky/, hex: '#6EAEDE' },
+    { re: /blau|blue/, hex: '#336699' },
+    { re: /dunkelblau|dark.?blue|navy/, hex: '#1B3D6D' },
+    { re: /lila|purple|violett|violet/, hex: '#7B509E' },
+    { re: /magenta|fuchsia/, hex: '#A0338E' },
+    { re: /braun|brown|maroon/, hex: '#8B5E3C' },
+    { re: /grau|gray|grey/, hex: '#A0A0A0' },
+    { re: /schwarz|black|dark/, hex: '#4B4B4B' },
+  ];
+
+  // ---- Farbabstands-Berechnung ----
+
+  function hexToRgb(hex) {
+    return [parseInt(hex.slice(1,3),16), parseInt(hex.slice(3,5),16), parseInt(hex.slice(5,7),16)];
+  }
+
+  function colorDistance(hex1, hex2) {
+    // Weighted Euclidean (redmean) — better perceptual match than plain RGB distance
+    const [r1,g1,b1] = hexToRgb(hex1);
+    const [r2,g2,b2] = hexToRgb(hex2);
+    const rmean = (r1 + r2) / 2;
+    const dr = r1 - r2, dg = g1 - g2, db = b1 - b2;
+    return Math.sqrt((2 + rmean/256)*dr*dr + 4*dg*dg + (2 + (255-rmean)/256)*db*db);
+  }
+
+  function findClosestGoogleColor(outlookHex) {
+    let best = GOOGLE_EVENT_COLORS[0];
+    let bestDist = Infinity;
+    for (const gc of GOOGLE_EVENT_COLORS) {
+      const dist = colorDistance(outlookHex, gc.hex);
+      if (dist < bestDist) { bestDist = dist; best = gc; }
+    }
+    return { ...best, distance: Math.round(bestDist) };
+  }
+
+  // Infer the Outlook hex color from a category name
+  function inferOutlookHex(categoryName) {
+    const lower = categoryName.toLowerCase().trim();
+    // 1. Known Outlook standard category
+    if (OUTLOOK_CATEGORY_HEX[lower]) return OUTLOOK_CATEGORY_HEX[lower];
+    // 2. Keyword match
+    for (const kw of KEYWORD_HEX) {
+      if (kw.re.test(lower)) return kw.hex;
+    }
+    // 3. Unknown — generate a hue-based color from hash
+    let hash = 0;
+    for (let i = 0; i < lower.length; i++) hash = lower.charCodeAt(i) + ((hash << 5) - hash);
+    const hue = Math.abs(hash) % 360;
+    // Convert HSL(hue, 60%, 50%) to hex
+    return hslToHex(hue, 60, 50);
+  }
+
+  function hslToHex(h, s, l) {
+    s /= 100; l /= 100;
+    const a = s * Math.min(l, 1 - l);
+    const f = n => { const k = (n + h / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+    const toHex = x => Math.round(x * 255).toString(16).padStart(2, '0');
+    return '#' + toHex(f(0)) + toHex(f(8)) + toHex(f(4));
+  }
+
+  // Main mapping: category name → { colorId, googleColor, outlookHex, distance }
+  function analyzeCategory(categoryName) {
+    if (!categoryName) return { colorId: null, googleColor: null, outlookHex: null, distance: null };
+    const outlookHex = inferOutlookHex(categoryName);
+    const match = findClosestGoogleColor(outlookHex);
+    return { colorId: match.colorId, googleColor: match, outlookHex, distance: match.distance };
+  }
+
+  function getColorByColorId(colorId) {
+    return GOOGLE_EVENT_COLORS.find(c => c.colorId === colorId) || null;
+  }
+
+  // Build a summary of categories found in the parsed ICS
+  function getCategorySummary(parsed) {
+    let vcal = parsed.tree;
+    if (vcal.components.length > 0 && vcal.components[0].type === 'VCALENDAR') vcal = vcal.components[0];
+    const vevents = vcal.components.filter(c => c.type === 'VEVENT');
+    const catCounts = {};
+    for (const ev of vevents) {
+      const cat = ev.properties.find(p => p.name === 'CATEGORIES');
+      const catVal = cat ? cat.value.split(',')[0].trim() : '';
+      const key = catVal || '(Ohne Kategorie)';
+      catCounts[key] = (catCounts[key] || 0) + 1;
+    }
+    const result = [];
+    for (const [cat, count] of Object.entries(catCounts)) {
+      const analysis = analyzeCategory(cat === '(Ohne Kategorie)' ? null : cat);
+      result.push({ category: cat, eventCount: count, ...analysis });
+    }
+    result.sort((a, b) => {
+      if (a.category === '(Ohne Kategorie)') return 1;
+      if (b.category === '(Ohne Kategorie)') return -1;
+      return a.category.localeCompare(b.category, 'de');
+    });
+    return result;
+  }
+
+  // Convert a parsed VEVENT component to a Google Calendar API event resource
+  function veventToGoogleEvent(ev) {
+    const props = ev.properties;
+    const get = name => props.find(p => p.name === name) || null;
+    const event = {};
+
+    const uid = get('UID');
+    const summary = get('SUMMARY');
+    const description = get('DESCRIPTION');
+    const location = get('LOCATION');
+    const dtstart = get('DTSTART');
+    const dtend = get('DTEND');
+    const categories = get('CATEGORIES');
+    const status = get('STATUS');
+    const transp = get('TRANSP');
+
+    // iCalUID for import endpoint — allows deduplication on re-import
+    if (uid) event.iCalUID = uid.value;
+
+    if (summary) event.summary = summary.value;
+    if (description) event.description = description.value;
+    if (location) event.location = location.value;
+
+    // Category → colorId (via color distance)
+    if (categories) {
+      const cat = categories.value.split(',')[0].trim();
+      const analysis = analyzeCategory(cat);
+      if (analysis.colorId) event.colorId = analysis.colorId;
+    }
+
+    // Date/Time
+    if (dtstart) {
+      const isAllDay = /^\d{8}$/.test(dtstart.value);
+      if (isAllDay) {
+        event.start = { date: fmtDate(dtstart.value) };
+        if (dtend) {
+          event.end = { date: fmtDate(dtend.value) };
+        } else {
+          const d = parseIcsDate(dtstart.value);
+          d.setDate(d.getDate() + 1);
+          event.end = { date: isoDate(d) };
+        }
+      } else {
+        const tz = dtstart.params.TZID || null;
+        event.start = fmtDateTime(dtstart.value, tz);
+        if (dtend) {
+          event.end = fmtDateTime(dtend.value, dtend.params.TZID || tz);
+        } else {
+          event.end = { ...event.start };
+        }
+      }
+    }
+
+    // Recurrence
+    const rrules = props.filter(p => p.name === 'RRULE');
+    if (rrules.length > 0) {
+      event.recurrence = rrules.map(r => 'RRULE:' + r.value);
+      const exdates = props.filter(p => p.name === 'EXDATE');
+      for (const ex of exdates) {
+        event.recurrence.push('EXDATE' + (ex.params.TZID ? ';TZID=' + ex.params.TZID : '') + ':' + ex.value);
+      }
+    }
+
+    // Status
+    if (status) {
+      const sMap = { CONFIRMED: 'confirmed', TENTATIVE: 'tentative', CANCELLED: 'cancelled' };
+      if (sMap[status.value.toUpperCase()]) event.status = sMap[status.value.toUpperCase()];
+    }
+
+    // Transparency
+    if (transp) {
+      event.transparency = transp.value.toUpperCase() === 'TRANSPARENT' ? 'transparent' : 'opaque';
+    }
+
+    // Reminders from VALARM
+    const valarms = (ev.components || []).filter(c => c.type === 'VALARM');
+    if (valarms.length > 0) {
+      const overrides = [];
+      for (const alarm of valarms) {
+        const trigger = alarm.properties.find(p => p.name === 'TRIGGER');
+        const action = alarm.properties.find(p => p.name === 'ACTION');
+        if (trigger && action) {
+          const minutes = parseTriggerMinutes(trigger.value);
+          if (minutes !== null) {
+            overrides.push({ method: action.value.toUpperCase() === 'EMAIL' ? 'email' : 'popup', minutes });
+          }
+        }
+      }
+      if (overrides.length > 0) event.reminders = { useDefault: false, overrides };
+    }
+
+    return event;
+  }
+
+  // Windows → IANA timezone mapping (most common ones used by Outlook)
+  const WIN_TO_IANA = {
+    'W. Europe Standard Time': 'Europe/Berlin',
+    'Central European Standard Time': 'Europe/Budapest',
+    'Romance Standard Time': 'Europe/Paris',
+    'Central Europe Standard Time': 'Europe/Prague',
+    'GMT Standard Time': 'Europe/London',
+    'Greenwich Standard Time': 'Atlantic/Reykjavik',
+    'E. Europe Standard Time': 'Europe/Chisinau',
+    'FLE Standard Time': 'Europe/Kiev',
+    'GTB Standard Time': 'Europe/Bucharest',
+    'Russian Standard Time': 'Europe/Moscow',
+    'Eastern Standard Time': 'America/New_York',
+    'Central Standard Time': 'America/Chicago',
+    'Mountain Standard Time': 'America/Denver',
+    'Pacific Standard Time': 'America/Los_Angeles',
+    'US Eastern Standard Time': 'America/Indianapolis',
+    'US Mountain Standard Time': 'America/Phoenix',
+    'Atlantic Standard Time': 'America/Halifax',
+    'Alaskan Standard Time': 'America/Anchorage',
+    'Hawaiian Standard Time': 'Pacific/Honolulu',
+    'China Standard Time': 'Asia/Shanghai',
+    'Tokyo Standard Time': 'Asia/Tokyo',
+    'India Standard Time': 'Asia/Kolkata',
+    'AUS Eastern Standard Time': 'Australia/Sydney',
+    'New Zealand Standard Time': 'Pacific/Auckland',
+    'Arab Standard Time': 'Asia/Riyadh',
+    'Turkey Standard Time': 'Europe/Istanbul',
+    'Israel Standard Time': 'Asia/Jerusalem',
+    'South Africa Standard Time': 'Africa/Johannesburg',
+    'Singapore Standard Time': 'Asia/Singapore',
+    'Korea Standard Time': 'Asia/Seoul',
+    'Taipei Standard Time': 'Asia/Taipei',
+    'SE Asia Standard Time': 'Asia/Bangkok',
+    'West Asia Standard Time': 'Asia/Tashkent',
+    'Arabian Standard Time': 'Asia/Dubai',
+    'E. South America Standard Time': 'America/Sao_Paulo',
+    'SA Pacific Standard Time': 'America/Bogota',
+    'SA Western Standard Time': 'America/La_Paz',
+    'SA Eastern Standard Time': 'America/Cayenne',
+    'Canada Central Standard Time': 'America/Regina',
+    'Newfoundland Standard Time': 'America/St_Johns',
+    'Egypt Standard Time': 'Africa/Cairo',
+    'West Pacific Standard Time': 'Pacific/Port_Moresby',
+    'Samoa Standard Time': 'Pacific/Apia',
+    'Fiji Standard Time': 'Pacific/Fiji',
+    'Tonga Standard Time': 'Pacific/Tongatapu',
+    'Azerbaijan Standard Time': 'Asia/Baku',
+    'Middle East Standard Time': 'Asia/Beirut',
+    'Jordan Standard Time': 'Asia/Amman',
+    'E. Africa Standard Time': 'Africa/Nairobi',
+    'W. Central Africa Standard Time': 'Africa/Lagos',
+    'Namibia Standard Time': 'Africa/Windhoek',
+    'Georgian Standard Time': 'Asia/Tbilisi',
+    'Iran Standard Time': 'Asia/Tehran',
+    'Afghanistan Standard Time': 'Asia/Kabul',
+    'Pakistan Standard Time': 'Asia/Karachi',
+    'Sri Lanka Standard Time': 'Asia/Colombo',
+    'Nepal Standard Time': 'Asia/Kathmandu',
+    'Central Asia Standard Time': 'Asia/Almaty',
+    'N. Central Asia Standard Time': 'Asia/Novosibirsk',
+    'Myanmar Standard Time': 'Asia/Yangon',
+    'North Asia Standard Time': 'Asia/Krasnoyarsk',
+    'North Asia East Standard Time': 'Asia/Irkutsk',
+    'Yakutsk Standard Time': 'Asia/Yakutsk',
+    'Vladivostok Standard Time': 'Asia/Vladivostok',
+    'Magadan Standard Time': 'Asia/Magadan',
+    'Azores Standard Time': 'Atlantic/Azores',
+    'Cape Verde Standard Time': 'Atlantic/Cape_Verde',
+    'Mid-Atlantic Standard Time': 'Atlantic/South_Georgia',
+    'UTC': 'UTC',
+  };
+
+  function resolveTimezone(tz) {
+    if (!tz) return null;
+    // Strip surrounding quotes (Outlook often uses TZID="W. Europe Standard Time")
+    let clean = tz.replace(/^"|"$/g, '').trim();
+    // Already IANA format (contains '/')
+    if (clean.includes('/')) return clean;
+    // Exact Windows timezone name
+    if (WIN_TO_IANA[clean]) return WIN_TO_IANA[clean];
+    // Case-insensitive lookup
+    const lower = clean.toLowerCase();
+    for (const [win, iana] of Object.entries(WIN_TO_IANA)) {
+      if (win.toLowerCase() === lower) return iana;
+    }
+    // Partial match (e.g. "W. Europe" matches "W. Europe Standard Time")
+    for (const [win, iana] of Object.entries(WIN_TO_IANA)) {
+      if (win.toLowerCase().includes(lower) || lower.includes(win.toLowerCase().replace(' standard time', ''))) return iana;
+    }
+    // Last resort: default to Europe/Berlin for German users
+    return 'Europe/Berlin';
+  }
+
+  function fmtDate(v) { return v.slice(0,4) + '-' + v.slice(4,6) + '-' + v.slice(6,8); }
+
+  function fmtDateTime(v, tz) {
+    const d = v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6,8);
+    const t = v.slice(9,11)+':'+v.slice(11,13)+':'+v.slice(13,15);
+    if (v.endsWith('Z')) return { dateTime: d+'T'+t+'Z' };
+    if (tz) {
+      const resolved = resolveTimezone(tz);
+      return { dateTime: d+'T'+t, timeZone: resolved };
+    }
+    return { dateTime: d+'T'+t };
+  }
+
+  function parseIcsDate(v) { return new Date(+v.slice(0,4), +v.slice(4,6)-1, +v.slice(6,8)); }
+  function isoDate(d) { return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+
+  function parseTriggerMinutes(val) {
+    const m = val.match(/^-?P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);
+    if (!m) return null;
+    return (+m[1]||0)*1440 + (+m[2]||0)*60 + (+m[3]||0);
+  }
+
+  return { GOOGLE_EVENT_COLORS, analyzeCategory, getColorByColorId, getCategorySummary, veventToGoogleEvent };
+})();
+
+
+/* ============================================================
+   UI Module
+   ============================================================ */
+const UI = (() => {
+  const MAX_SIZE = 500 * 1024 * 1024; // 500 MB
+  let currentRaw = '';
+  let currentParsed = null;
+  let currentIssues = [];
+  let currentFileName = '';
+  let repairedText = '';
+  let activeFilter = 'all';
+
+  const $ = id => document.getElementById(id);
+
+  function init() {
+    const dropZone = $('dropZone');
+    const fileInput = $('fileInput');
+
+    // Drag & Drop
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files.length) handleFile(fileInput.files[0]);
+    });
+
+    // Buttons
+    $('repairBtn').addEventListener('click', doRepair);
+    $('resetBtn').addEventListener('click', resetUI);
+    $('downloadBtn').addEventListener('click', doDownload);
+    $('revalidateBtn').addEventListener('click', doRevalidate);
+    $('googleConnectBtn').addEventListener('click', doGoogleConnect);
+    $('importBtn').addEventListener('click', doGoogleImport);
+
+    // Restore saved client ID
+    const savedId = localStorage.getItem('gcal_client_id');
+    if (savedId) $('googleClientId').value = savedId;
+
+    // Select controls
+    $('selectAll').addEventListener('click', () => toggleAll(true));
+    $('selectNone').addEventListener('click', () => toggleAll(false));
+    $('selectRepairable').addEventListener('click', selectRepairable);
+  }
+
+  function handleFile(file) {
+    // Validate extension
+    if (!file.name.toLowerCase().endsWith('.ics')) {
+      alert('Bitte eine .ics-Datei auswählen.');
+      return;
+    }
+    // Validate size
+    if (file.size > MAX_SIZE) {
+      alert('Die Datei ist zu groß. Maximal 10 MB erlaubt.');
+      return;
+    }
+
+    currentFileName = file.name;
+
+    showLoading('Datei wird gelesen…');
+    const reader = new FileReader();
+    reader.onload = e => {
+      currentRaw = e.target.result;
+      runAnalysis(file);
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  function showLoading(text) {
+    $('loadingText').textContent = text;
+    $('loading').classList.remove('hidden');
+  }
+
+  function hideLoading() {
+    $('loading').classList.add('hidden');
+  }
+
+  function runAnalysis(fileInfo) {
+    showLoading('Datei wird analysiert…');
+    // Defer heavy work so the loading UI can render
+    setTimeout(() => {
+      currentParsed = Parser.parse(currentRaw);
+      currentIssues = Validator.validate(currentParsed);
+      hideLoading();
+      renderResults(fileInfo);
+    }, 50);
+  }
+
+  function renderResults(fileInfo) {
+    $('results').classList.remove('hidden');
+    $('repairCard').classList.add('hidden');
+
+    // File info
+    const sizeKB = (fileInfo.size / 1024).toFixed(1);
+    let vcal = currentParsed.tree;
+    if (vcal.components.length > 0 && vcal.components[0].type === 'VCALENDAR') {
+      vcal = vcal.components[0];
+    }
+    const eventCount = vcal.components.filter(c => c.type === 'VEVENT').length;
+
+    $('fileInfo').innerHTML = `
+      <span>📄 ${escHtml(fileInfo.name || currentFileName)}</span>
+      <span>📏 ${sizeKB} KB</span>
+      <span>↩️ ${currentParsed.lineEnding}</span>
+      <span>📅 ${eventCount} Ereignis(se)</span>
+      ${currentParsed.hasBOM ? '<span>⚠️ BOM</span>' : ''}
+    `;
+
+    // Summary
+    const errors = currentIssues.filter(i => i.severity === 'error').length;
+    const warnings = currentIssues.filter(i => i.severity === 'warning').length;
+    const infos = currentIssues.filter(i => i.severity === 'info').length;
+
+    let summaryHtml = '';
+    if (errors === 0 && warnings === 0 && infos === 0) {
+      summaryHtml = '<div class="badge success">Keine Probleme gefunden</div>';
+    } else {
+      if (errors > 0) summaryHtml += `<div class="badge error">${errors} Fehler</div>`;
+      if (warnings > 0) summaryHtml += `<div class="badge warning">${warnings} Warnung${warnings > 1 ? 'en' : ''}</div>`;
+      if (infos > 0) summaryHtml += `<div class="badge info">${infos} Info${infos > 1 ? 's' : ''}</div>`;
+    }
+    $('summary').innerHTML = summaryHtml;
+
+    // Event Table
+    const vevents = vcal.components.filter(c => c.type === 'VEVENT');
+    if (vevents.length > 0) {
+      $('eventCard').classList.remove('hidden');
+      let rows = '';
+      for (let i = 0; i < vevents.length; i++) {
+        const ev = vevents[i];
+        const summary = ev.properties.find(p => p.name === 'SUMMARY');
+        const dtstart = ev.properties.find(p => p.name === 'DTSTART');
+        const dtend = ev.properties.find(p => p.name === 'DTEND');
+        const uid = ev.properties.find(p => p.name === 'UID');
+        const categories = ev.properties.find(p => p.name === 'CATEGORIES');
+        const catVal = categories ? categories.value : '';
+        const catColor = categoryColor(catVal);
+        rows += `<tr>
+          <td>${i + 1}</td>
+          <td>${catVal ? `<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:12px;height:12px;border-radius:50%;background:${catColor};display:inline-block;flex-shrink:0"></span><span style="font-size:.82rem">${escHtml(catVal)}</span></span>` : '<span style="opacity:.4">—</span>'}</td>
+          <td>${escHtml(summary ? summary.value : '(kein Titel)')}</td>
+          <td>${escHtml(formatDT(dtstart ? dtstart.value : ''))}</td>
+          <td>${escHtml(formatDT(dtend ? dtend.value : ''))}</td>
+          <td style="font-size:.78rem;opacity:.7">${escHtml(uid ? uid.value : '(keine)')}</td>
+        </tr>`;
+      }
+      $('eventTableBody').innerHTML = rows;
+    } else {
+      $('eventCard').classList.add('hidden');
+    }
+
+    // Converter
+    renderConverter();
+
+    // Issues List
+    if (currentIssues.length > 0) {
+      $('issuesCard').classList.remove('hidden');
+      $('selectControls').classList.remove('hidden');
+      activeFilter = 'all';
+      renderFilterTabs();
+      renderIssues();
+    } else {
+      $('filterTabs').innerHTML = '';
+      $('issuesCard').querySelector('h2').innerHTML = '<span class="icon">✅</span> Keine Probleme gefunden';
+      $('selectControls').classList.add('hidden');
+      $('issuesList').innerHTML = '<p style="color:var(--success);padding:12px">Die Datei entspricht dem Standard. Keine Reparatur nötig.</p>';
+      $('repairBtn').disabled = true;
+    }
+
+    // Scroll to results
+    $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function renderConverter() {
+    let vcal = currentParsed.tree;
+    if (vcal.components.length > 0 && vcal.components[0].type === 'VCALENDAR') vcal = vcal.components[0];
+    const vevents = vcal.components.filter(c => c.type === 'VEVENT');
+    if (vevents.length === 0) { $('converterCard').classList.add('hidden'); return; }
+
+    $('converterCard').classList.remove('hidden');
+    $('calendarPicker').classList.add('hidden');
+    $('importProgress').classList.add('hidden');
+    $('importResult').classList.add('hidden');
+
+    // Build color analysis table
+    const summary = Converter.getCategorySummary(currentParsed);
+    const hasCategories = summary.some(s => s.category !== '(Ohne Kategorie)');
+
+    let html = '<table style="width:100%;font-size:.88rem"><thead><tr>'
+      + '<th>Outlook-Kategorie</th><th>Erkannte Farbe</th><th></th>'
+      + '<th>Google Terminfarbe</th><th>Abstand</th><th>Events</th></tr></thead><tbody>';
+
+    for (const item of summary) {
+      const isNone = item.category === '(Ohne Kategorie)';
+      const olHex = item.outlookHex || '#999';
+      const gcHex = item.googleColor ? item.googleColor.hex : '#999';
+      const gcName = item.googleColor ? item.googleColor.name : '(Standard)';
+      const distLabel = item.distance !== null ? item.distance : '—';
+      const distColor = item.distance !== null
+        ? (item.distance < 100 ? 'var(--success)' : item.distance < 200 ? 'var(--warning)' : 'var(--error)')
+        : 'var(--text-muted)';
+
+      html += `<tr>
+        <td><span class="color-mapping-row"><span class="color-dot" style="background:${olHex}"></span> ${escHtml(item.category)}</span></td>
+        <td style="font-family:monospace;font-size:.78rem;color:var(--text-muted)">${isNone ? '—' : olHex}</td>
+        <td style="text-align:center;color:var(--text-muted)">→</td>
+        <td><span class="color-mapping-row"><span class="color-dot" style="background:${gcHex}"></span> ${escHtml(gcName)} <span style="opacity:.5;font-size:.78rem">(${item.colorId || '—'})</span></span></td>
+        <td style="text-align:center;font-size:.78rem;font-weight:600;color:${distColor}">${distLabel}</td>
+        <td style="text-align:center">${item.eventCount}</td>
+      </tr>`;
+    }
+    html += '</tbody></table>';
+
+    if (!hasCategories) {
+      html += '<p style="font-size:.84rem;color:var(--text-muted);margin-top:10px">Keine Kategorien in der Datei gefunden. Events werden ohne Terminfarbe importiert.</p>';
+    }
+
+    $('converterMapping').innerHTML = html;
+  }
+
+  // === SQLite Import Log ===
+  let _sqlDb = null;
+  let _sqlReady = false;
+
+  async function initLogDb() {
+    if (_sqlReady) return _sqlDb;
+    const SQL = await initSqlJs({ locateFile: f => 'https://sql.js.org/dist/' + f });
+    _sqlDb = new SQL.Database();
+    _sqlDb.run(`CREATE TABLE IF NOT EXISTS import_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      run_id TEXT NOT NULL,
+      event_nr INTEGER,
+      summary TEXT,
+      uid TEXT,
+      dtstart TEXT,
+      dtend TEXT,
+      category TEXT,
+      location TEXT,
+      status TEXT NOT NULL,
+      http_status INTEGER,
+      error_message TEXT,
+      batch_nr INTEGER,
+      attempt TEXT,
+      timestamp TEXT DEFAULT (datetime('now'))
+    )`);
+    _sqlDb.run(`CREATE INDEX IF NOT EXISTS idx_status ON import_log(status)`);
+    _sqlDb.run(`CREATE INDEX IF NOT EXISTS idx_run ON import_log(run_id)`);
+    _sqlDb.run(`CREATE INDEX IF NOT EXISTS idx_error ON import_log(error_message)`);
+    _sqlReady = true;
+    return _sqlDb;
+  }
+
+  function logToDb(db, runId, item, status, httpStatus, errorMsg, batchNr, attempt) {
+    const d = item.data || {};
+    db.run(
+      `INSERT INTO import_log (run_id, event_nr, summary, uid, dtstart, dtend, category, location, status, http_status, error_message, batch_nr, attempt)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [
+        runId,
+        item.idx + 1,
+        d.summary || '',
+        d.iCalUID || '',
+        d.start?.dateTime || d.start?.date || '',
+        d.end?.dateTime || d.end?.date || '',
+        d.colorId ? 'colorId:' + d.colorId : '',
+        d.location || '',
+        status,
+        httpStatus,
+        errorMsg || '',
+        batchNr,
+        attempt
+      ]
+    );
+  }
+
+  function downloadLogDb(db) {
+    const data = db.export();
+    const blob = new Blob([data], { type: 'application/x-sqlite3' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'import-log-' + new Date().toISOString().slice(0,19).replace(/:/g,'-') + '.sqlite';
+    a.click();
+  }
+
+  function loadSqlJs() {
+    return new Promise((resolve, reject) => {
+      if (window.initSqlJs) { resolve(); return; }
+      const s = document.createElement('script');
+      s.src = 'https://sql.js.org/dist/sql-wasm.js';
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error('sql.js konnte nicht geladen werden'));
+      document.head.appendChild(s);
+    });
+  }
+
+  // Google OAuth2 state
+  let googleAccessToken = null;
+  let gisLoaded = false;
+  let _tokenClient = null;
+
+  function refreshAccessToken(timeoutMs = 15000) {
+    return new Promise((resolve, reject) => {
+      if (!_tokenClient) { reject(new Error('Nicht verbunden')); return; }
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) { settled = true; reject(new Error('Token-Refresh Timeout')); }
+      }, timeoutMs);
+      _tokenClient.callback = (resp) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (resp.error) { reject(new Error(resp.error)); return; }
+        googleAccessToken = resp.access_token;
+        resolve(resp.access_token);
+      };
+      _tokenClient.requestAccessToken({ prompt: '' });
+    });
+  }
+
+  function loadGIS() {
+    return new Promise((resolve, reject) => {
+      if (gisLoaded) { resolve(); return; }
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.onload = () => { gisLoaded = true; resolve(); };
+      s.onerror = () => reject(new Error('Google Identity Services konnte nicht geladen werden.'));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function doGoogleConnect() {
+    const clientId = $('googleClientId').value.trim();
+    if (!clientId) { alert('Bitte eine Google API Client-ID eingeben.'); return; }
+    localStorage.setItem('gcal_client_id', clientId);
+
+    try {
+      $('googleConnectBtn').disabled = true;
+      $('googleConnectBtn').textContent = 'Verbinde…';
+      await loadGIS();
+
+      _tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: 'https://www.googleapis.com/auth/calendar',
+        callback: async (tokenResponse) => {
+          if (tokenResponse.error) {
+            alert('Autorisierung fehlgeschlagen: ' + tokenResponse.error);
+            $('googleConnectBtn').disabled = false;
+            $('googleConnectBtn').textContent = 'Mit Google verbinden';
+            return;
+          }
+          googleAccessToken = tokenResponse.access_token;
+          $('googleConnectBtn').textContent = 'Verbunden';
+          await loadCalendarList();
+        },
+      });
+      _tokenClient.requestAccessToken();
+    } catch (e) {
+      alert(e.message);
+      $('googleConnectBtn').disabled = false;
+      $('googleConnectBtn').textContent = 'Mit Google verbinden';
+    }
+  }
+
+  async function loadCalendarList() {
+    try {
+      const resp = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
+        headers: { Authorization: 'Bearer ' + googleAccessToken }
+      });
+      if (!resp.ok) throw new Error('Kalender konnten nicht geladen werden (' + resp.status + ')');
+      const data = await resp.json();
+      const items = (data.items || []).filter(c => c.accessRole === 'owner' || c.accessRole === 'writer');
+      const select = $('calendarSelect');
+      select.innerHTML = '';
+      for (const cal of items) {
+        const opt = document.createElement('option');
+        opt.value = cal.id;
+        opt.textContent = cal.summary + (cal.primary ? ' (Hauptkalender)' : '');
+        select.appendChild(opt);
+      }
+      $('calendarPicker').classList.remove('hidden');
+    } catch (e) {
+      alert(e.message);
+    }
+  }
+
+  async function doGoogleImport() {
+    if (!googleAccessToken) { alert('Bitte zuerst mit Google verbinden.'); return; }
+    const calendarId = $('calendarSelect').value;
+    if (!calendarId) { alert('Bitte einen Kalender auswählen.'); return; }
+
+    let vcal = currentParsed.tree;
+    if (vcal.components.length > 0 && vcal.components[0].type === 'VCALENDAR') vcal = vcal.components[0];
+    const vevents = vcal.components.filter(c => c.type === 'VEVENT');
+    if (vevents.length === 0) return;
+
+    $('importBtn').disabled = true;
+    $('importProgress').classList.remove('hidden');
+    $('importResult').classList.add('hidden');
+    const bar = $('progressBar');
+    const text = $('progressText');
+    const log = $('importLog');
+    log.innerHTML = '';
+    bar.style.width = '0%';
+
+    let ok = 0, fail = 0;
+    const total = vevents.length;
+    const BATCH_SIZE = 40;  // Google counts each sub-request against quota
+    const BATCH_DELAY = 4500; // ~530 requests/min (limit: 600/min)
+    const calPath = '/calendar/v3/calendars/' + encodeURIComponent(calendarId) + '/events/import';
+    const batchUrl = 'https://www.googleapis.com/batch/calendar/v3';
+    const runId = 'import-' + new Date().toISOString();
+
+    // Init SQLite log
+    text.textContent = 'SQLite-Log wird initialisiert…';
+    await loadSqlJs();
+    const db = await initLogDb();
+
+    const delay = ms => new Promise(r => setTimeout(r, ms));
+
+    // Auto-refresh token every 15 min to prevent expiry mid-import
+    const TOKEN_REFRESH_INTERVAL = 15 * 60 * 1000;
+    const tokenRefreshTimer = setInterval(async () => {
+      try {
+        await refreshAccessToken();
+        addLog(`<div class="log-ok" style="color:orange">Token automatisch erneuert</div>`);
+        flushLog();
+      } catch (e) {
+        addLog(`<div class="log-err">Auto-Token-Refresh fehlgeschlagen: ${e.message}</div>`);
+        flushLog();
+      }
+    }, TOKEN_REFRESH_INTERVAL);
+
+    const MAX_LOG_LINES = 200;
+    let logLines = [];
+
+    function addLog(html) {
+      logLines.push(html);
+      if (logLines.length > MAX_LOG_LINES) logLines = logLines.slice(-MAX_LOG_LINES);
+    }
+    function flushLog() {
+      log.innerHTML = logLines.join('');
+      log.scrollTop = log.scrollHeight;
+    }
+
+    // Error log for download
+    const errorLog = [];
+    const errorCounts = {};
+    const failedEvents = []; // queue for retry
+
+    // Prepare all events
+    const prepared = [];
+    for (let i = 0; i < total; i++) {
+      const evData = Converter.veventToGoogleEvent(vevents[i]);
+      if (!evData.start) {
+        fail++;
+        addLog(`<div class="log-err">#${i+1} Übersprungen (kein DTSTART)</div>`);
+        errorLog.push({ nr: i+1, summary: '', error: 'Kein DTSTART', status: 0 });
+        errorCounts['Kein DTSTART'] = (errorCounts['Kein DTSTART'] || 0) + 1;
+        logToDb(db, runId, { idx: i, data: evData }, 'error', 0, 'Kein DTSTART', 0, 'prepare');
+      } else {
+        prepared.push({ idx: i, data: evData });
+      }
+    }
+
+    // Process in batches of 50
+    const totalBatches = Math.ceil(prepared.length / BATCH_SIZE);
+
+    for (let b = 0; b < totalBatches; b++) {
+      const batch = prepared.slice(b * BATCH_SIZE, (b + 1) * BATCH_SIZE);
+      const boundary = 'batch_ics_' + Date.now() + '_' + b;
+
+      // Build multipart/mixed body
+      let body = '';
+      for (const item of batch) {
+        body += '--' + boundary + '\r\n';
+        body += 'Content-Type: application/http\r\n';
+        body += 'Content-ID: <item' + item.idx + '>\r\n\r\n';
+        body += 'POST ' + calPath + '\r\n';
+        body += 'Content-Type: application/json\r\n\r\n';
+        body += JSON.stringify(item.data) + '\r\n';
+      }
+      body += '--' + boundary + '--';
+
+      let batchOk = false;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          const resp = await fetch(batchUrl, {
+            method: 'POST',
+            headers: {
+              'Authorization': 'Bearer ' + googleAccessToken,
+              'Content-Type': 'multipart/mixed; boundary=' + boundary
+            },
+            body: body
+          });
+
+          if (resp.status === 401) {
+            text.textContent = `Token abgelaufen, erneuere…`;
+            try {
+              await refreshAccessToken();
+              addLog(`<div class="log-ok" style="color:orange">Token erneuert bei Batch ${b+1}</div>`);
+              continue;
+            } catch (re) {
+              addLog(`<div class="log-err">Token-Erneuerung fehlgeschlagen</div>`);
+              flushLog();
+              clearInterval(tokenRefreshTimer);
+              text.textContent = `Import pausiert. Bitte neu verbinden.`;
+              $('importBtn').disabled = false;
+              return;
+            }
+          }
+
+          if (resp.status === 429) {
+            const wait = 1000 * Math.pow(2, attempt);
+            text.textContent = `Rate-Limit, warte ${wait/1000}s…`;
+            await delay(wait);
+            continue;
+          }
+
+          // Parse multipart response
+          const respText = await resp.text();
+          const respBoundary = resp.headers.get('content-type')?.match(/boundary=([^\s;]+)/)?.[1];
+
+          if (respBoundary) {
+            const parts = respText.split('--' + respBoundary).filter(p => p.trim() && p.trim() !== '--');
+
+            // Check if sub-requests returned 401 (token expired inside batch)
+            const firstPartStatus = parts[0]?.match(/HTTP\/1\.1\s+(\d+)/);
+            if (firstPartStatus && parseInt(firstPartStatus[1]) === 401) {
+              text.textContent = `Token abgelaufen (in Batch-Response), erneuere…`;
+              try {
+                await refreshAccessToken();
+                addLog(`<div class="log-ok" style="color:orange">Token erneuert bei Batch ${b+1} (Sub-Request 401)</div>`);
+                continue; // retry this batch with new token
+              } catch (re) {
+                addLog(`<div class="log-err">Token-Erneuerung fehlgeschlagen</div>`);
+                flushLog();
+                clearInterval(tokenRefreshTimer);
+                text.textContent = `Import pausiert. Bitte neu verbinden.`;
+                $('importBtn').disabled = false;
+                return;
+              }
+            }
+
+            let partIdx = 0;
+            for (const part of parts) {
+              const statusMatch = part.match(/HTTP\/1\.1\s+(\d+)/);
+              const status = statusMatch ? parseInt(statusMatch[1]) : 0;
+              const item = batch[partIdx] || { idx: partIdx, data: {} };
+              if (status >= 200 && status < 300) {
+                ok++;
+                addLog(`<div class="log-ok">#${item.idx+1} ${escHtml(item.data.summary || '(kein Titel)')}</div>`);
+                logToDb(db, runId, item, 'ok', status, '', b+1, 'batch');
+              } else {
+                fail++;
+                const errMatch = part.match(/"message"\s*:\s*"([^"]+)"/);
+                const errMsg = errMatch ? errMatch[1] : 'Status ' + status;
+                addLog(`<div class="log-err">#${item.idx+1} ${escHtml(errMsg)}</div>`);
+                errorLog.push({ nr: item.idx+1, summary: item.data.summary || '', error: errMsg, status });
+                errorCounts[errMsg] = (errorCounts[errMsg] || 0) + 1;
+                failedEvents.push(item);
+                logToDb(db, runId, item, 'error', status, errMsg, b+1, 'batch');
+              }
+              partIdx++;
+            }
+          } else {
+            // Fallback: count whole batch as failed
+            for (const item of batch) {
+              fail++;
+              addLog(`<div class="log-err">#${item.idx+1} Batch-Fehler</div>`);
+              errorLog.push({ nr: item.idx+1, summary: item.data.summary || '', error: 'Batch-Fehler', status: 0 });
+              errorCounts['Batch-Fehler'] = (errorCounts['Batch-Fehler'] || 0) + 1;
+              failedEvents.push(item);
+              logToDb(db, runId, item, 'error', 0, 'Batch-Fehler (kein boundary)', b+1, 'batch');
+            }
+          }
+          batchOk = true;
+          break;
+        } catch (e) {
+          if (attempt < 4) { await delay(1000 * Math.pow(2, attempt)); continue; }
+          for (const item of batch) {
+            fail++;
+            addLog(`<div class="log-err">#${item.idx+1} Netzwerkfehler</div>`);
+            errorLog.push({ nr: item.idx+1, summary: item.data.summary || '', error: 'Netzwerkfehler: ' + e.message, status: 0 });
+            errorCounts['Netzwerkfehler'] = (errorCounts['Netzwerkfehler'] || 0) + 1;
+            failedEvents.push(item);
+            logToDb(db, runId, item, 'error', 0, 'Netzwerkfehler: ' + e.message, b+1, 'batch');
+          }
+          batchOk = true;
+          break;
+        }
+      }
+
+      const processed = Math.min((b + 1) * BATCH_SIZE, prepared.length) + (total - prepared.length);
+      const pct = Math.round((processed / total) * 100);
+      bar.style.width = pct + '%';
+      const remainBatches = totalBatches - b - 1;
+      const etaSec = Math.round(remainBatches * BATCH_DELAY / 1000);
+      const etaMin = Math.floor(etaSec / 60);
+      const etaS = etaSec % 60;
+      const eta = etaMin > 0 ? `~${etaMin}m ${etaS}s` : `~${etaS}s`;
+      text.textContent = `Batch ${b+1}/${totalBatches} — ${ok} OK, ${fail} Fehler (${processed}/${total}) — ETA: ${eta}`;
+      flushLog();
+
+      // Delay between batches to stay within quota (180 queries/min)
+      if (b < totalBatches - 1) await delay(BATCH_DELAY);
+    }
+
+    clearInterval(tokenRefreshTimer);
+    flushLog();
+    text.textContent = `Fertig: ${ok} importiert, ${fail} fehlgeschlagen.`;
+    $('importBtn').disabled = false;
+
+    // Show error summary
+    const result = $('importResult');
+    result.classList.remove('hidden');
+    let resultHtml = `<div class="badge ${fail === 0 ? 'success' : 'warning'}">${ok} von ${total} Events erfolgreich importiert</div>`;
+
+    if (fail > 0) {
+      resultHtml += '<div style="margin-top:12px"><strong>Fehler-Zusammenfassung:</strong><ul style="margin:6px 0;padding-left:20px">';
+      const sorted = Object.entries(errorCounts).sort((a,b) => b[1] - a[1]);
+      for (const [msg, count] of sorted) {
+        resultHtml += `<li>${escHtml(msg)}: <strong>${count}x</strong></li>`;
+      }
+      resultHtml += '</ul>';
+      resultHtml += '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">';
+      resultHtml += '<button id="retryFailed" class="btn" style="background:var(--warning)">Fehlgeschlagene erneut importieren (langsam)</button>';
+      resultHtml += '<button id="downloadSqlite" class="btn">Log herunterladen (SQLite)</button>';
+      resultHtml += '<button id="downloadErrorCsv" class="btn">Fehler-Log (CSV)</button>';
+      resultHtml += '</div></div>';
+    } else {
+      resultHtml += '<div style="margin-top:10px"><button id="downloadSqlite" class="btn">Log herunterladen (SQLite)</button></div>';
+    }
+    result.innerHTML = resultHtml;
+
+    // SQLite download — always available
+    $('downloadSqlite').addEventListener('click', () => downloadLogDb(db));
+
+    if (fail > 0) {
+      $('retryFailed').addEventListener('click', () => {
+        retryFailedEvents(failedEvents, calPath.replace('/events/import',''), bar, text, log, db);
+      });
+      $('downloadErrorCsv').addEventListener('click', () => {
+        let csv = 'Nr;Zusammenfassung;Fehler;HTTP-Status\n';
+        for (const e of errorLog) {
+          csv += `${e.nr};"${e.summary.replace(/"/g,'""')}";"${e.error.replace(/"/g,'""')}";${e.status}\n`;
+        }
+        const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'import-fehler.csv';
+        a.click();
+      });
+    }
+  }
+
+  async function retryFailedEvents(items, calBase, bar, text, log, db) {
+    if (!googleAccessToken) { alert('Bitte zuerst mit Google verbinden.'); return; }
+    const apiUrl = 'https://www.googleapis.com/calendar/v3' + calBase + '/events/import';
+    const delay = ms => new Promise(r => setTimeout(r, ms));
+    const retryRunId = 'retry-' + new Date().toISOString();
+
+    $('retryFailed').disabled = true;
+    $('retryFailed').textContent = 'Retry läuft…';
+    $('importBtn').disabled = true;
+    log.innerHTML = '';
+    bar.style.width = '0%';
+
+    let ok = 0, fail = 0;
+    const total = items.length;
+    const stillFailed = [];
+
+    const MAX_LOG = 200;
+    let logLines = [];
+    function addLog(h) { logLines.push(h); if (logLines.length > MAX_LOG) logLines = logLines.slice(-MAX_LOG); }
+    function flushLog() { log.innerHTML = logLines.join(''); log.scrollTop = log.scrollHeight; }
+
+    for (let i = 0; i < total; i++) {
+      const item = items[i];
+      let success = false;
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const resp = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + googleAccessToken, 'Content-Type': 'application/json' },
+            body: JSON.stringify(item.data)
+          });
+          if (resp.ok) {
+            ok++; success = true;
+            addLog(`<div class="log-ok">#${item.idx+1} ${escHtml(item.data.summary || '(kein Titel)')}</div>`);
+            if (db) logToDb(db, retryRunId, item, 'ok', resp.status, '', 0, 'retry-' + attempt);
+            break;
+          } else if (resp.status === 401) {
+            try { await refreshAccessToken(); continue; }
+            catch { addLog(`<div class="log-err">Token-Erneuerung fehlgeschlagen</div>`); flushLog(); return; }
+          } else if (resp.status === 429) {
+            const wait = 2000 * Math.pow(2, attempt);
+            text.textContent = `Rate-Limit, warte ${wait/1000}s…`;
+            await delay(wait);
+            continue;
+          } else {
+            const err = await resp.json().catch(() => ({}));
+            const errMsg = err.error?.message || 'Status ' + resp.status;
+            addLog(`<div class="log-err">#${item.idx+1} ${escHtml(errMsg)}</div>`);
+            stillFailed.push({ ...item, lastError: errMsg });
+            if (db) logToDb(db, retryRunId, item, 'error', resp.status, errMsg, 0, 'retry-' + attempt);
+            fail++;
+            break;
+          }
+        } catch (e) {
+          if (attempt < 2) { await delay(1000); continue; }
+          addLog(`<div class="log-err">#${item.idx+1} Netzwerkfehler</div>`);
+          stillFailed.push({ ...item, lastError: 'Netzwerkfehler: ' + e.message });
+          if (db) logToDb(db, retryRunId, item, 'error', 0, 'Netzwerkfehler: ' + e.message, 0, 'retry-' + attempt);
+          fail++;
+          break;
+        }
+      }
+
+      const pct = Math.round(((i + 1) / total) * 100);
+      bar.style.width = pct + '%';
+      text.textContent = `Retry ${i+1}/${total} — ${ok} OK, ${fail} Fehler`;
+      if ((i + 1) % 20 === 0) flushLog();
+
+      // Slow: 300ms between single requests
+      await delay(300);
+    }
+
+    flushLog();
+    text.textContent = `Retry fertig: ${ok} nachgeholt, ${fail} weiterhin fehlgeschlagen.`;
+    $('importBtn').disabled = false;
+
+    const result = $('importResult');
+    let html = `<div class="badge ${fail === 0 ? 'success' : 'warning'}">Retry: ${ok} nachgeholt, ${fail} fehlgeschlagen</div>`;
+    html += '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">';
+    if (stillFailed.length > 0) {
+      html += `<button id="retryFailed" class="btn" style="background:var(--warning)">Nochmal versuchen (${stillFailed.length})</button>`;
+    }
+    if (db) html += '<button id="downloadSqlite" class="btn">Log herunterladen (SQLite)</button>';
+    html += '</div>';
+    result.innerHTML = html;
+
+    if (stillFailed.length > 0) {
+      $('retryFailed').addEventListener('click', () => retryFailedEvents(stillFailed, calBase, bar, text, log, db));
+    }
+    if (db) $('downloadSqlite').addEventListener('click', () => downloadLogDb(db));
+  }
+
+  function renderFilterTabs() {
+    const errors = currentIssues.filter(i => i.severity === 'error').length;
+    const warnings = currentIssues.filter(i => i.severity === 'warning').length;
+    const infos = currentIssues.filter(i => i.severity === 'info').length;
+    const total = currentIssues.length;
+
+    let html = `<button class="filter-tab ${activeFilter === 'all' ? 'active' : ''}" data-filter="all">Alle<span class="count">(${total})</span></button>`;
+    if (errors > 0) html += `<button class="filter-tab ${activeFilter === 'error' ? 'active' : ''}" data-filter="error">Fehler<span class="count">(${errors})</span></button>`;
+    if (warnings > 0) html += `<button class="filter-tab ${activeFilter === 'warning' ? 'active' : ''}" data-filter="warning">Warnungen<span class="count">(${warnings})</span></button>`;
+    if (infos > 0) html += `<button class="filter-tab ${activeFilter === 'info' ? 'active' : ''}" data-filter="info">Info<span class="count">(${infos})</span></button>`;
+
+    $('filterTabs').innerHTML = html;
+    $('filterTabs').querySelectorAll('.filter-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeFilter = btn.dataset.filter;
+        renderFilterTabs();
+        renderIssues();
+      });
+    });
+  }
+
+  function renderIssues() {
+    const filtered = activeFilter === 'all'
+      ? currentIssues
+      : currentIssues.filter(i => i.severity === activeFilter);
+
+    let items = '';
+    for (const issue of filtered) {
+      const idx = currentIssues.indexOf(issue);
+      items += `<li class="issue-item">
+        <input type="checkbox" data-idx="${idx}" ${issue.repairable ? 'checked' : 'disabled'}
+          ${!issue.repairable ? 'title="Nicht automatisch reparierbar"' : ''}>
+        <div class="issue-content">
+          <div class="issue-title">
+            <span class="severity ${issue.severity}">${severityLabel(issue.severity)}</span>
+            ${escHtml(issue.title)}
+          </div>
+          <div class="issue-desc">${escHtml(issue.desc)}${!issue.repairable ? ' <em>(manuelle Korrektur nötig)</em>' : ''}</div>
+        </div>
+      </li>`;
+    }
+    if (filtered.length === 0) {
+      items = '<p style="color:var(--text-muted);padding:12px">Keine Probleme in dieser Kategorie.</p>';
+    }
+    $('issuesList').innerHTML = items;
+    $('issuesList').addEventListener('change', updateRepairButton);
+    updateRepairButton();
+  }
+
+  function updateRepairButton() {
+    const checked = $('issuesList').querySelectorAll('input[type=checkbox]:checked');
+    $('repairBtn').disabled = checked.length === 0;
+  }
+
+  function toggleAll(state) {
+    const cbs = $('issuesList').querySelectorAll('input[type=checkbox]:not(:disabled)');
+    cbs.forEach(cb => cb.checked = state);
+    updateRepairButton();
+  }
+
+  function selectRepairable() {
+    const cbs = $('issuesList').querySelectorAll('input[type=checkbox]');
+    cbs.forEach(cb => {
+      if (!cb.disabled) cb.checked = true;
+      else cb.checked = false;
+    });
+    updateRepairButton();
+  }
+
+  function doRepair() {
+    const cbs = $('issuesList').querySelectorAll('input[type=checkbox]:checked');
+    const selectedIssues = [];
+    cbs.forEach(cb => {
+      const idx = parseInt(cb.dataset.idx);
+      if (!isNaN(idx) && currentIssues[idx]) {
+        selectedIssues.push(currentIssues[idx]);
+      }
+    });
+
+    if (selectedIssues.length === 0) return;
+
+    showLoading('Reparatur wird durchgeführt…');
+    setTimeout(() => {
+      const result = Repairer.repair(currentRaw, selectedIssues);
+      repairedText = result.text;
+      hideLoading();
+
+      // Show repair card
+      $('repairCard').classList.remove('hidden');
+
+      let fixHtml = `<div class="badge success">${result.appliedFixes.length} Korrektur${result.appliedFixes.length > 1 ? 'en' : ''} angewendet</div>`;
+      $('repairSummary').innerHTML = fixHtml +
+        '<ul style="margin-top:10px;padding-left:20px;font-size:.9rem">' +
+        result.appliedFixes.map(f => `<li>${escHtml(f)}</li>`).join('') +
+        '</ul>';
+
+      $('repairCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
+  }
+
+  function doDownload() {
+    if (!repairedText) return;
+    const baseName = currentFileName.replace(/\.ics$/i, '');
+    const fileName = baseName + '_repariert.ics';
+    const blob = new Blob([repairedText], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function doRevalidate() {
+    if (!repairedText) return;
+    currentRaw = repairedText;
+    currentParsed = Parser.parse(currentRaw);
+    currentIssues = Validator.validate(currentParsed);
+
+    // Create a mock file info
+    const fileInfo = {
+      name: currentFileName.replace(/\.ics$/i, '') + '_repariert.ics',
+      size: new Blob([repairedText]).size
+    };
+    renderResults(fileInfo);
+  }
+
+  function resetUI() {
+    $('results').classList.add('hidden');
+    $('repairCard').classList.add('hidden');
+    $('converterCard').classList.add('hidden');
+    $('calendarPicker').classList.add('hidden');
+    $('importProgress').classList.add('hidden');
+    $('importResult').classList.add('hidden');
+    $('fileInput').value = '';
+    currentRaw = '';
+    currentParsed = null;
+    currentIssues = [];
+    currentFileName = '';
+    repairedText = '';
+    $('googleConnectBtn').disabled = false;
+    $('googleConnectBtn').textContent = 'Mit Google verbinden';
+    $('importBtn').disabled = false;
+    $('issuesCard').querySelector('h2').innerHTML = '<span class="icon">🔍</span> Gefundene Probleme';
+  }
+
+  function formatDT(val) {
+    if (!val) return '—';
+    const m = val.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2}))?/);
+    if (!m) return val;
+    let s = `${m[1]}-${m[2]}-${m[3]}`;
+    if (m[4]) s += ` ${m[4]}:${m[5]}:${m[6]}`;
+    if (val.endsWith('Z')) s += ' UTC';
+    return s;
+  }
+
+  function escHtml(str) {
+    const d = document.createElement('div');
+    d.textContent = str;
+    return d.innerHTML;
+  }
+
+  function severityLabel(sev) {
+    return { error: 'Fehler', warning: 'Warnung', info: 'Info' }[sev] || sev;
+  }
+
+  // Outlook category color mapping
+  function categoryColor(cat) {
+    if (!cat) return '#999';
+    const lower = cat.toLowerCase().trim();
+    // Outlook standard German categories
+    const outlookMap = {
+      'rote kategorie': '#e74c3c', 'red category': '#e74c3c',
+      'orange kategorie': '#e67e22', 'orange category': '#e67e22',
+      'gelbe kategorie': '#f1c40f', 'yellow category': '#f1c40f',
+      'grüne kategorie': '#27ae60', 'green category': '#27ae60',
+      'blaue kategorie': '#3498db', 'blue category': '#3498db',
+      'lila kategorie': '#9b59b6', 'purple category': '#9b59b6',
+    };
+    // Check first category (comma-separated)
+    const first = lower.split(',')[0].trim();
+    if (outlookMap[first]) return outlookMap[first];
+    // Keyword-based fallback
+    if (/rot|red/.test(first)) return '#e74c3c';
+    if (/orange/.test(first)) return '#e67e22';
+    if (/gelb|yellow/.test(first)) return '#f1c40f';
+    if (/grün|green/.test(first)) return '#27ae60';
+    if (/blau|blue/.test(first)) return '#3498db';
+    if (/lila|purple|violett/.test(first)) return '#9b59b6';
+    if (/rosa|pink/.test(first)) return '#e91e63';
+    if (/grau|gray|grey/.test(first)) return '#95a5a6';
+    if (/braun|brown|maroon/.test(first)) return '#8d6e63';
+    if (/schwarz|black/.test(first)) return '#34495e';
+    // Hash-based color for custom categories
+    let hash = 0;
+    for (let i = 0; i < first.length; i++) hash = first.charCodeAt(i) + ((hash << 5) - hash);
+    const hue = Math.abs(hash) % 360;
+    return `hsl(${hue},55%,50%)`;
+  }
+
+  return { init };
+})();
+
+/* ============================================================
+   App Init
+   ============================================================ */
+document.addEventListener('DOMContentLoaded', UI.init);
+</script>
+</body>
+</html>
