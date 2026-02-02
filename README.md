@@ -1,4 +1,4 @@
-# ZeynelVibe – ICS Kalender-Validator & Reparatur
+# ICS Kalender-Validator & Reparatur
 
 Ein browserbasiertes Tool zum Analysieren, Validieren und Reparieren von iCalendar-Dateien (.ics) nach dem RFC 5545 Standard.
 
