@@ -39,4 +39,4 @@ Keine Installation erforderlich – einfach `ics-validator.html` im Browser öff
 
 ## Lizenz
 
-[Lizenz hier einfügen]
+Dieses Projekt ist unter der [MIT-Lizenz](LICENSE) lizenziert.
